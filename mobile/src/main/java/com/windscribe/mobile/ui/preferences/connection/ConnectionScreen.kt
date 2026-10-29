@@ -2,8 +2,11 @@ package com.windscribe.mobile.ui.preferences.connection
 
 import PreferencesNavBar
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
@@ -83,6 +86,8 @@ import com.windscribe.vpn.apppreference.PreferencesKeyConstants.CONNECTION_MODE_
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.DNS_MODE_CUSTOM
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.DNS_MODE_ROBERT
 import com.windscribe.vpn.constants.FeatureExplainer
+import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.mocklocation.MockLocationManager.Companion.isAppSelectedInMockLocationList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -111,6 +116,8 @@ class ConnectionActions(
     val onPacketSizedChanged: (Int) -> Unit = {},
     val onPacketSizeSaved: () -> Unit = {},
     val onAutoDetectClicked: () -> Unit = {},
+    val onHydraProfileSelected: (Uri) -> Unit = {},
+    val onHydraProfileRemoved: () -> Unit = {},
 )
 
 /**
@@ -139,6 +146,8 @@ data class ConnectionUiState(
     val packetSizeAuto: Boolean = true,
     val packetSize: Int = 1500,
     val autoDetecting: Boolean = false,
+    val hydraProfile: HydraProfile? = null,
+    val hydraImportError: String? = null,
 )
 
 /**
@@ -168,6 +177,8 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
     val packetSizeAuto by viewModel.packetSizeAuto.collectAsState()
     val packetSize by viewModel.packetSize.collectAsState()
     val autoDetecting by viewModel.autoDetecting.collectAsState()
+    val hydraProfile by viewModel.hydraProfile.collectAsState()
+    val hydraImportError by viewModel.hydraImportError.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshPreferences()
@@ -196,6 +207,8 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
             packetSizeAuto = packetSizeAuto,
             packetSize = packetSize,
             autoDetecting = autoDetecting,
+            hydraProfile = hydraProfile,
+            hydraImportError = hydraImportError,
         )
 
     ConnectionContent(
@@ -221,6 +234,8 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
                 onPacketSizedChanged = viewModel::onPacketSizedChanged,
                 onPacketSizeSaved = viewModel::onPacketSizeSaved,
                 onAutoDetectClicked = viewModel::onAutoDetectClicked,
+                onHydraProfileSelected = viewModel::onHydraProfileSelected,
+                onHydraProfileRemoved = viewModel::onHydraProfileRemoved,
             ),
     )
 }
@@ -277,6 +292,8 @@ fun ConnectionContent(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 ConnectionMode(state, toastMessage, actions)
+                Spacer(modifier = Modifier.height(16.dp))
+                HydraProfileItem(state, actions)
                 Spacer(modifier = Modifier.height(16.dp))
                 PacketSize(state, actions)
                 Spacer(modifier = Modifier.height(16.dp))
@@ -983,6 +1000,104 @@ private fun <T> Header(
 }
 
 @Composable
+private fun HydraProfileItem(
+    state: ConnectionUiState,
+    actions: ConnectionActions,
+) {
+    val profile = state.hydraProfile
+    val filePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            uri?.let { actions.onHydraProfileSelected(it) }
+        }
+    val untitled = stringResource(R.string.hydra_profile)
+    Column(
+        modifier =
+            Modifier
+                .testTag("hydra_profile")
+                .background(
+                    MaterialTheme.colorScheme.primaryTextColor.copy(alpha = 0.05f),
+                    shape = RoundedCornerShape(12.dp),
+                ).padding(14.dp)
+                .fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Image(
+                painter = painterResource(com.windscribe.mobile.R.drawable.ic_import),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primaryTextColor),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = untitled,
+                style = font16.copy(fontWeight = FontWeight.Medium, textAlign = TextAlign.Start),
+                color = MaterialTheme.colorScheme.primaryTextColor,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+                text = stringResource(if (profile == null) R.string.import_button else R.string.hydra_profile_remove),
+                style = font14.copy(fontWeight = FontWeight.Normal),
+                color = MaterialTheme.colorScheme.preferencesSubtitleColor,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .testTag(if (profile == null) "hydra_profile_import" else "hydra_profile_remove")
+                        .clickable {
+                            if (profile == null) {
+                                filePicker.launch(arrayOf("*/*"))
+                            } else {
+                                actions.onHydraProfileRemoved()
+                            }
+                        },
+            )
+        }
+        if (profile != null) {
+            Spacer(modifier = Modifier.height(13.5.dp))
+            Text(
+                text = profile.hydraId.ifBlank { untitled },
+                style = font14.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.primaryTextColor,
+            )
+            profile.fronts.forEach { front ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text =
+                        stringResource(
+                            R.string.hydra_profile_front,
+                            front.location.ifBlank { front.exitHostname.trim() },
+                            front.entryEndpoint,
+                        ),
+                    style = font14.copy(fontWeight = FontWeight.Normal),
+                    color = MaterialTheme.colorScheme.preferencesSubtitleColor,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(13.5.dp))
+        Text(
+            text = stringResource(R.string.hydra_profile_explainer),
+            style = font14.copy(fontWeight = FontWeight.Normal),
+            color = MaterialTheme.colorScheme.preferencesSubtitleColor,
+            textAlign = TextAlign.Start,
+        )
+        state.hydraImportError?.let { error ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.hydra_profile_import_failed, error),
+                style = font14.copy(fontWeight = FontWeight.Normal),
+                color = AppColors.red,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.testTag("hydra_profile_error"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun AlwaysOnVPN() {
     val context = LocalContext.current
     Column(
@@ -1051,6 +1166,15 @@ private class ConnectionStateProvider : PreviewParameterProvider<ConnectionUiSta
                 mode = CONNECTION_MODE_MANUAL,
                 decoyTraffic = true,
                 packetSizeAuto = false,
+                hydraProfile =
+                    HydraProfile(
+                        hydraId = "my-server",
+                        createdAt = "",
+                        fronts =
+                            listOf(
+                                HydraFront("Toronto", "ca-056.example", "198.51.100.10", 443, "203.0.113.5", 443, "wireguard"),
+                            ),
+                    ),
             ),
         )
 }

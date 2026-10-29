@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.NetworkCapabilities
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.windscribe.mobile.ui.connection.ToastMessage
@@ -25,6 +26,9 @@ import com.windscribe.vpn.backend.utils.WindVpnController
 import com.windscribe.vpn.decoytraffic.DecoyTrafficController
 import com.windscribe.vpn.decoytraffic.FakeTrafficVolume
 import com.windscribe.vpn.exceptions.WindScribeException
+import com.windscribe.vpn.hydra.HydraProfile
+import com.windscribe.vpn.hydra.HydraProfileException
+import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.PortMapRepository
 import com.windscribe.vpn.state.VPNConnectionStateManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -122,6 +126,15 @@ abstract class ConnectionViewModel : ViewModel() {
 
     abstract val trafficMultipliers: StateFlow<List<DropDownStringItem>>
     abstract val trafficMultiplier: StateFlow<String>
+
+    abstract val hydraProfile: StateFlow<HydraProfile?>
+
+    /** Why the last import was refused, for as long as nothing replaced or removed the profile. */
+    abstract val hydraImportError: StateFlow<String?>
+
+    abstract fun onHydraProfileSelected(uri: Uri)
+
+    abstract fun onHydraProfileRemoved()
 }
 
 data class ProtoItem(
@@ -147,6 +160,7 @@ class ConnectionViewModelImpl
         val decoyTrafficController: DecoyTrafficController,
         val portMapRepository: PortMapRepository,
         val vpnController: WindVpnController,
+        private val hydraProfileRepository: HydraProfileRepository,
     ) : ConnectionViewModel() {
         private val _showProgress = MutableStateFlow(false)
         override val showProgress: StateFlow<Boolean> = _showProgress
@@ -229,9 +243,17 @@ class ConnectionViewModelImpl
             )
         override val ipStackIngressModes: StateFlow<List<DropDownStringItem>> = _ipStackIngressModes
 
+        private val _hydraProfile = MutableStateFlow<HydraProfile?>(null)
+        override val hydraProfile: StateFlow<HydraProfile?> = _hydraProfile
+        private val _hydraImportError = MutableStateFlow<String?>(null)
+        override val hydraImportError: StateFlow<String?> = _hydraImportError
+
         init {
             loadPortMapItems()
             setDecoyTrafficParameters()
+            viewModelScope.launch(Dispatchers.IO) {
+                _hydraProfile.value = hydraProfileRepository.load()
+            }
         }
 
         private fun loadPortMapItems() {
@@ -600,6 +622,35 @@ class ConnectionViewModelImpl
                         ),
                     )
                 }
+            }
+        }
+
+        override fun onHydraProfileSelected(uri: Uri) {
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val raw =
+                        appContext.contentResolver.openInputStream(uri)?.use { HydraProfile.readText(it) }
+                            ?: throw IOException("no content at $uri")
+                    _hydraProfile.value = hydraProfileRepository.import(raw)
+                    _hydraImportError.value = null
+                } catch (e: HydraProfileException) {
+                    logger.info("Hydra profile refused: ${e.message}")
+                    _hydraImportError.value = e.message
+                } catch (e: IOException) {
+                    logger.warn("Could not read the hydra profile file: ${e.message}")
+                    _hydraImportError.value = "could not read the file"
+                } catch (e: SecurityException) {
+                    logger.warn("Could not read the hydra profile file: ${e.message}")
+                    _hydraImportError.value = "could not read the file"
+                }
+            }
+        }
+
+        override fun onHydraProfileRemoved() {
+            viewModelScope.launch(Dispatchers.IO) {
+                hydraProfileRepository.remove()
+                _hydraProfile.value = null
+                _hydraImportError.value = null
             }
         }
 
