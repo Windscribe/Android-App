@@ -11,6 +11,7 @@ import com.windscribe.vpn.backend.utils.WindVpnController
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.EmergencyConnectRepository
+import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.repository.WgConfigRepository
 import com.windscribe.vpn.state.ConnectionPolicyInputs
@@ -46,6 +47,7 @@ class VPNModule {
         tunnelManager: Lazy<TunnelManager>,
         serviceGate: VpnServiceGate,
         policyInputs: ConnectionPolicyInputs,
+        hydraProfileRepository: HydraProfileRepository,
     ): WindVpnController =
         WindVpnController(
             coroutineScope,
@@ -64,5 +66,6 @@ class VPNModule {
             tunnelManager,
             serviceGate,
             policyInputs,
+            hydraProfileRepository,
         )
 }

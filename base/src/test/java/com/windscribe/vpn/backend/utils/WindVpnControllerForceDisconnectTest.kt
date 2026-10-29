@@ -17,6 +17,7 @@ import com.windscribe.vpn.commonutils.WindUtilities
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.EmergencyConnectRepository
+import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.repository.WgConfigRepository
 import com.windscribe.vpn.serverlist.entity.Datacenter
@@ -132,6 +133,7 @@ class WindVpnControllerForceDisconnectTest {
             tunnelManagerLazy,
             serviceGate,
             policyInputs,
+            HydraProfileRepository(preferences),
         ) {
             override suspend fun launchVPNService(
                 protocolInformation: ProtocolInformation,

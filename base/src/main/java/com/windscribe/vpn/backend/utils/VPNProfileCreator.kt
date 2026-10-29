@@ -34,6 +34,8 @@ import com.windscribe.vpn.commonutils.WindUtilities.ConfigType.WIRE_GUARD
 import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_INVALID_DNS_ADDRESS
 import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_VALID_CONFIG_NOT_FOUND
 import com.windscribe.vpn.exceptions.InvalidVPNConfigException
+import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.wireGuardPeerEndpoint
 import com.windscribe.vpn.model.OpenVPNConnectionInfo
 import com.windscribe.vpn.repository.CallResult
 import com.windscribe.vpn.repository.UnblockWgParamsRepository
@@ -588,10 +590,15 @@ class VPNProfileCreator
                         line.startsWith("PublicKey")
                 }.joinToString(" ") { it.trim() }
 
+        /**
+         * @param hydraFront a front naming this node. Its entry replaces the peer endpoint; the
+         * node's key, Amnezia params and `WgConfigs/init` stay the node's own.
+         */
         suspend fun createVpnProfileFromWireGuardProfile(
             lastSelectedLocation: LastSelectedLocation,
             vpnParameters: VPNParameters,
             config: ProtocolInformation,
+            hydraFront: HydraFront? = null,
         ): String {
             val builder = Config.Builder()
             when (
@@ -606,11 +613,13 @@ class VPNProfileCreator
                 is CallResult.Success<WgRemoteParams> -> {
                     val anInterface = createWireGuardInterface(remoteParamsResponse.data)
                     builder.setInterface(anInterface)
+                    if (hydraFront != null) {
+                        logger.info("Selected hydra entry ${hydraFront.entryEndpoint} for ${vpnParameters.hostName}")
+                    }
                     val peer =
                         createWireGuardPeer(
                             remoteParamsResponse.data,
-                            vpnParameters.stealthIp,
-                            config.port,
+                            wireGuardPeerEndpoint(hydraFront, vpnParameters.stealthIp, config.port),
                         )
                     builder.addPeer(peer)
 
@@ -728,7 +737,6 @@ class VPNProfileCreator
         private fun createWireGuardPeer(
             wgRemoteParams: WgRemoteParams,
             endpoint: String,
-            port: String,
         ): Peer {
             val builder = Peer.Builder()
             builder.parsePublicKey(wgRemoteParams.serverPublicKey)
@@ -741,11 +749,7 @@ class VPNProfileCreator
             builder.parseAllowedIPs(
                 if (lanByPass) modifiedAllowedIps else wgRemoteParams.allowedIPs,
             )
-            val sb =
-                endpoint +
-                    ":" +
-                    port
-            builder.parseEndpoint(sb)
+            builder.parseEndpoint(endpoint)
             builder.setPersistentKeepalive(25)
             builder.parsePreSharedKey(wgRemoteParams.preSharedKey)
             return builder.build()

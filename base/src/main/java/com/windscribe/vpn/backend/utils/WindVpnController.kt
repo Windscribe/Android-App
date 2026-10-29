@@ -44,10 +44,12 @@ import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_WG_UNABLE_TO_GENERAT
 import com.windscribe.vpn.constants.NetworkErrorCodes.EXPIRED_OR_BANNED_ACCOUNT
 import com.windscribe.vpn.exceptions.InvalidVPNConfigException
 import com.windscribe.vpn.exceptions.WindScribeException
+import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.CallResult
 import com.windscribe.vpn.repository.EmergencyConnectRepository
+import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.repository.WgConfigRepository
 import com.windscribe.vpn.serverlist.entity.Server
@@ -122,6 +124,7 @@ open class WindVpnController
         private val tunnelManager: Lazy<TunnelManager>,
         private val serviceGate: VpnServiceGate,
         private val policyInputs: ConnectionPolicyInputs,
+        private val hydraProfileRepository: HydraProfileRepository,
     ) {
         private val logger = LoggerFactory.getLogger("vpn")
 
@@ -254,8 +257,16 @@ open class WindVpnController
                 logger.debug("Forcing node to {}", nodes[forcedNodeIndex])
                 randomIndex = forcedNodeIndex
             }
+            val hydraProfile = hydraProfileFor(config)
+            // First attempt only: the failover retry has to reach a different node.
+            val hydraNodeIndex =
+                if (attempt == 0) hydraProfile?.preferredNodeIndex(nodes.map { it.hostname }) ?: -1 else -1
+            if (hydraNodeIndex != -1) {
+                randomIndex = hydraNodeIndex
+            }
             val selectedNode: Server =
-                if (pinnedNode != null && attempt == 0) pinnedNode else nodes[randomIndex]
+                if (pinnedNode != null && attempt == 0 && hydraNodeIndex == -1) pinnedNode else nodes[randomIndex]
+            val hydraFront = hydraProfile?.frontFor(selectedNode.hostname)
             logger.debug(
                 "Selected node: {} ip={} ip2={} ip3={} health={}",
                 selectedNode.hostname,
@@ -307,6 +318,7 @@ open class WindVpnController
                         location,
                         vpnParameters,
                         config,
+                        hydraFront,
                     )
                 }
 
@@ -318,6 +330,14 @@ open class WindVpnController
                     )
                 }
             }
+        }
+
+        /** Only WireGuard rides a hydra front, and nothing in the profile may fail the connect. */
+        private fun hydraProfileFor(config: ProtocolInformation): HydraProfile? {
+            if (config.protocol != PROTO_WIRE_GUARD) return null
+            return runCatching { hydraProfileRepository.load() }
+                .onFailure { logger.warn("Ignoring the hydra profile: {}", it.message) }
+                .getOrNull()
         }
 
         private suspend fun createVpnProfileFromStaticIp(
