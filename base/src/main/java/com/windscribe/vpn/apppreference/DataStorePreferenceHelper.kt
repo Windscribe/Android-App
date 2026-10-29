@@ -825,6 +825,10 @@ class DataStorePreferenceHelper(
         get() = runBlocking { getString(DataStoreKeys.WS_NET_SETTINGS, "") }
         set(value) = setString(DataStoreKeys.WS_NET_SETTINGS, value)
 
+    override var hydraProfileJson: String?
+        get() = runBlocking { getString(DataStoreKeys.HYDRA_PROFILE, "").takeIf { it.isNotEmpty() } }
+        set(value) = setString(DataStoreKeys.HYDRA_PROFILE, value)
+
     // DNS
     override var dnsMode: String
         get() = runBlocking { getString(DataStoreKeys.DNS_MODE, DNS_MODE_ROBERT) }
