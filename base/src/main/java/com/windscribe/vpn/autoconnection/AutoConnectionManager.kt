@@ -12,6 +12,7 @@ import com.windscribe.vpn.backend.utils.ConnectSource
 import com.windscribe.vpn.backend.utils.WindVpnController
 import com.windscribe.vpn.commonutils.ThreadSafeList
 import com.windscribe.vpn.commonutils.WindUtilities
+import com.windscribe.vpn.hydra.HydraRoute
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.localdatabase.tables.NetworkInfo
 import com.windscribe.vpn.repository.CallResult
@@ -153,12 +154,14 @@ class AutoConnectionManager(
      * @param allowNodeRetry whether a failure may retry once on a different node. True only for the
      * first protocol: once failover walks the list, the next protocol is the retry. Separate from
      * [attempt], which also selects the node.
+     * @param protocolChosenByUser [protocolInformation] was picked by the user rather than by failover.
      */
     private fun connectionAttempt(
         source: ConnectSource,
         attempt: Int = 0,
         protocolInformation: ProtocolInformation? = null,
         allowNodeRetry: Boolean = true,
+        protocolChosenByUser: Boolean = false,
     ): VPNState {
         attemptJob?.cancel()
         return try {
@@ -176,6 +179,7 @@ class AutoConnectionManager(
                     connectionId = newConnectionId,
                     protocolInformation = protocolInformation,
                     attempt = attempt,
+                    protocolChosenByUser = protocolChosenByUser,
                 )
                 val vpnState =
                     vpnConnectionStateManager
@@ -197,6 +201,7 @@ class AutoConnectionManager(
                                             connectionId = newConnectionId,
                                             protocolInformation = protocolInformation,
                                             attempt = attempt,
+                                            protocolChosenByUser = protocolChosenByUser,
                                         )
                                         return@first false
                                     } else {
@@ -215,6 +220,7 @@ class AutoConnectionManager(
                                         connectionId = newConnectionId,
                                         protocolInformation = protocolInformation,
                                         attempt = attempt,
+                                        protocolChosenByUser = protocolChosenByUser,
                                     )
                                     return@first false
                                 } else if (it.error?.error == VPNState.ErrorType.UserReconnect) {
@@ -242,7 +248,10 @@ class AutoConnectionManager(
                         vpnState.status == VPNState.Status.Disconnected
 
                 if (shouldRetryNode) {
-                    logger.info("Retrying with different node for error: ${vpnState.error?.error}")
+                    // A hydra-fronted location retries through the same front; nothing else reaches it.
+                    val retryTarget =
+                        if (vpnController.get().hydraRouteOf(vpnState.connectionId) != null) "the hydra front" else "a different node"
+                    logger.info("Retrying with $retryTarget for error: ${vpnState.error?.error}")
                     // Drop the handle first: the recursive call opens with attemptJob?.cancel(),
                     // so leaving it set makes the retry cancel its own parent — which surfaces as
                     // UserDisconnect and abandons failover.
@@ -251,6 +260,7 @@ class AutoConnectionManager(
                         source = source,
                         attempt = 1,
                         protocolInformation = protocolInformation,
+                        protocolChosenByUser = protocolChosenByUser,
                     )
                 }
                 vpnState
@@ -313,6 +323,7 @@ class AutoConnectionManager(
                     logger.debug("No internet detected. existing.")
                     giveUp()
                 }
+                val hydraRoute = if (isEnabled) vpnController.get().hydraRouteOf(connectionResult.connectionId) else null
                 if (isEnabled && preferencesHelper.isConnectingToConfigured) {
                     logger.debug("Custom config failed to connect; failover does not apply.")
                     stop()
@@ -321,6 +332,8 @@ class AutoConnectionManager(
                         ?.takeIf { it.isNotEmpty() }
                         ?.let { message -> showErrorDialog(message = message) }
                     vpnController.get().endSession(ConnectionPolicy.SessionEnd.ConnectFailed)
+                } else if (hydraRoute != null) {
+                    endHydraWalk(hydraRoute)
                 } else if (isEnabled) {
                     // Check if we should show manual mode failure dialog for specific errors
                     val shouldShowManualModeDialog =
@@ -527,6 +540,25 @@ class AutoConnectionManager(
             displayList,
             retry = { engageAutomaticMode(source) },
         )
+    }
+
+    /**
+     * Ends the walk after a connect to a hydra-fronted location failed or was refused. That location
+     * has no other node, protocol or direct route to fail over to.
+     */
+    private fun endHydraWalk(route: HydraRoute) {
+        giveUp()
+        if (route is HydraRoute.Through) {
+            vpnController.get().giveUpOnHydra(route)
+        }
+    }
+
+    private fun retryUnlessHydra(
+        connectionResult: VPNState,
+        retry: () -> Unit,
+    ) {
+        val route = vpnController.get().hydraRouteOf(connectionResult.connectionId)
+        if (route != null) endHydraWalk(route) else retry()
     }
 
     private fun showAllProtocolFailedDialog() {
@@ -755,7 +787,7 @@ class AutoConnectionManager(
                                     logger.debug(
                                         "Auto connect failure: ${protocolInformation.protocol}:${protocolInformation.port} ${connectionResult.error?.message}",
                                     )
-                                    retry()
+                                    retryUnlessHydra(connectionResult, retry)
                                 }
                             }
                         }
@@ -810,9 +842,19 @@ class AutoConnectionManager(
                                             giveUpNoNetwork()
                                         }
                                         var connectionResult =
-                                            connectionAttempt(source, protocolInformation = protocolInformation)
+                                            connectionAttempt(
+                                                source,
+                                                protocolInformation = protocolInformation,
+                                                protocolChosenByUser = true,
+                                            )
                                         if (connectionResult.error?.error == VPNState.ErrorType.AuthenticationError) {
-                                            connectionResult = connectionAttempt(source, 1, protocolInformation)
+                                            connectionResult =
+                                                connectionAttempt(
+                                                    source,
+                                                    1,
+                                                    protocolInformation,
+                                                    protocolChosenByUser = true,
+                                                )
                                         }
                                         if (connectionResult.status == VPNState.Status.Connected) {
                                             listOfProtocols.firstOrNull { it.protocol == protocolInformation.protocol }?.type =
@@ -840,7 +882,7 @@ class AutoConnectionManager(
                                             logger.debug(
                                                 "Protocol change failure: ${protocolInformation.protocol}:${protocolInformation.port} ${connectionResult.error?.message}",
                                             )
-                                            retry()
+                                            retryUnlessHydra(connectionResult, retry)
                                         }
                                     }
                                 }
