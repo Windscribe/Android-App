@@ -35,10 +35,12 @@ class ConnectionPolicyInputs(
      *
      * @param activeProtocol what is connected right now, for the preferred-protocol comparison. Only
      * the backend knows it, so it is passed in rather than read here.
+     * @param isThroughHydra the live connection goes through a hydra front; also the backend's to know.
      */
     fun from(
         networkInfo: NetworkInfo?,
         activeProtocol: Pair<String, String>? = null,
+        isThroughHydra: Boolean = false,
     ): PolicyInput =
         PolicyInput(
             isAutoSecureOn = networkInfo?.isAutoSecureOn,
@@ -67,6 +69,7 @@ class ConnectionPolicyInputs(
             activeProtocol = activeProtocol,
             isSystemLockdownEnabled = serviceGate.current?.isSystemLockdownEnabled() == true,
             isConnectingToConfigured = preferencesHelper.isConnectingToConfigured,
+            isThroughHydra = isThroughHydra,
         )
 
     /** For callers with no emission in hand. An unidentifiable network yields a null `isAutoSecureOn`. */

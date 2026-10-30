@@ -44,6 +44,8 @@ object ConnectionPolicy {
         val activeProtocol: Pair<String, String>? = null,
         /** The selected location is a config the user supplied, pointing at a third party. */
         val isConnectingToConfigured: Boolean = false,
+        /** The live connection goes through a hydra front, which carries WireGuard only. */
+        val isThroughHydra: Boolean = false,
     )
 
     /** Why the app is starting itself, for [shouldConnectOnStart]. */
@@ -274,10 +276,11 @@ object ConnectionPolicy {
      * True when a live connection is on the wrong protocol for this network.
      *
      * Gated on Preferred Protocol alone; the switch is a handover, so no leak window opens. Only the
-     * configured protocol is attempted, and a failure surfaces as [ServiceMode.Failed].
+     * configured protocol is attempted, and a failure surfaces as [ServiceMode.Failed]. Never through
+     * hydra: the reconnect would land on the same front with the same protocol.
      */
     fun shouldSwitchProtocol(input: PolicyInput): Boolean {
-        if (!input.isPreferredProtocolOn || input.isAutoSecureOn != true) {
+        if (!input.isPreferredProtocolOn || input.isAutoSecureOn != true || input.isThroughHydra) {
             return false
         }
         val preferred = input.preferredProtocol ?: return false

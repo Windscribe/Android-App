@@ -23,6 +23,7 @@ import com.windscribe.vpn.backend.utils.ConnectSource
 import com.windscribe.vpn.commonutils.Ext.result
 import com.windscribe.vpn.commonutils.ResourceHelper
 import com.windscribe.vpn.commonutils.WindUtilities
+import com.windscribe.vpn.hydra.HydraRoute
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.localdatabase.tables.NetworkInfo
 import com.windscribe.vpn.repository.AdvanceParameterRepository
@@ -150,6 +151,7 @@ abstract class VpnBackend(
             appContext.connectionPolicyInputs.from(
                 networkInfo,
                 activeProtocol = protocolInformation?.let { it.protocol to it.port },
+                isThroughHydra = appContext.vpnController.hydraRouteOf(connectionId) is HydraRoute.Through,
             )
         if (!ConnectionPolicy.shouldSwitchProtocol(input)) {
             if (stateManager.isVPNConnected()) {
@@ -621,6 +623,9 @@ abstract class VpnBackend(
         // that act on it only run if something asks.
         val handover = isHandover(error)
         val end = sessionEndFor(error)
+        if (!handover && end == ConnectionPolicy.SessionEnd.ConnectFailed) {
+            appContext.vpnController.onConnectFailed(connectionId)
+        }
         // Not during a handover, or the walk costs six requests nothing can act on; its last
         // attempt is not a handover, so one still runs. Nothing to ask a third party's server.
         if (!handover && !preferencesHelper.isConnectingToConfigured && error?.error in UNEXPLAINED) {

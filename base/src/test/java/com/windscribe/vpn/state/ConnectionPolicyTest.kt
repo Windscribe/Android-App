@@ -797,6 +797,12 @@ class ConnectionPolicyTest {
         assertFalse(ConnectionPolicy.shouldSwitchProtocol(preferred(want = null)))
     }
 
+    /** A hydra front carries WireGuard only, so a switch would land back on the same front. */
+    @Test
+    fun `does not switch a connection that goes through hydra`() {
+        assertFalse(ConnectionPolicy.shouldSwitchProtocol(preferred().copy(isThroughHydra = true)))
+    }
+
     @Test
     fun `does not switch on a network we are not securing`() {
         assertFalse(ConnectionPolicy.shouldSwitchProtocol(preferred(isAutoSecureOn = false)))
