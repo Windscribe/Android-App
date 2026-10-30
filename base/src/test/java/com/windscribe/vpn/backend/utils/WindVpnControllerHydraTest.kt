@@ -4,15 +4,26 @@
 
 package com.windscribe.vpn.backend.utils
 
+import com.windscribe.vpn.R
 import com.windscribe.vpn.Windscribe
 import com.windscribe.vpn.apppreference.PreferencesHelper
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.CONNECTION_MODE_AUTO
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.CONNECTION_MODE_MANUAL
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_IKev2
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_STEALTH
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_TCP
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_UDP
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_WIRE_GUARD
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_WS_TUNNEL
+import com.windscribe.vpn.autoconnection.AutoConnectionManager
 import com.windscribe.vpn.autoconnection.ProtocolConnectionStatus
 import com.windscribe.vpn.autoconnection.ProtocolInformation
+import com.windscribe.vpn.backend.VPNState
 import com.windscribe.vpn.backend.VpnBackendHolder
+import com.windscribe.vpn.commonutils.ThreadSafeList
 import com.windscribe.vpn.commonutils.WindUtilities
 import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.HydraRoute
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.HydraProfileRepository
@@ -20,21 +31,24 @@ import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.DatacenterAndLocation
 import com.windscribe.vpn.serverlist.entity.Server
+import com.windscribe.vpn.state.VPNConnectionStateManager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.UUID
 
-/** Which node a connect picks, and which front it hands the profile, once a hydra profile is loaded. */
+/** Which node and protocol a connect gets, and what it refuses, once a hydra profile is loaded. */
 class WindVpnControllerHydraTest {
     private val profile =
         """
@@ -43,19 +57,22 @@ class WindVpnControllerHydraTest {
           "entry_ip":"203.0.113.5","entry_port":51820}]}
         """.trimIndent()
 
-    private val wireGuard = ProtocolInformation(PROTO_WIRE_GUARD, "443", "WireGuard", ProtocolConnectionStatus.Disconnected)
-    private val ikev2 = ProtocolInformation(PROTO_IKev2, "500", "IKEv2", ProtocolConnectionStatus.Disconnected)
+    private fun protocol(name: String) = ProtocolInformation(name, "443", name, ProtocolConnectionStatus.Disconnected)
 
     private lateinit var preferences: PreferencesHelper
     private lateinit var profileCreator: VPNProfileCreator
     private lateinit var vpnBackendHolder: VpnBackendHolder
+    private lateinit var vpnStateManager: VPNConnectionStateManager
     private lateinit var locationRepository: LocationRepository
     private lateinit var advanceParameterRepository: AdvanceParameterRepository
+    private lateinit var autoConnectionManager: AutoConnectionManager
     private lateinit var localDb: LocalDbInterface
 
-    private val wireGuardHosts = mutableListOf<String>()
+    /** Every profile built, as "protocol host", in order. */
+    private val built = mutableListOf<String>()
     private val wireGuardFronts = mutableListOf<HydraFront?>()
-    private val ikev2Hosts = mutableListOf<String>()
+    private val launched = mutableListOf<String>()
+    private val errors = mutableListOf<Triple<Int, Int, String>>()
 
     /** Weight puts the random pick on the first node, so only a preference can move it. */
     private val nodes =
@@ -69,8 +86,10 @@ class WindVpnControllerHydraTest {
         preferences = mockk(relaxed = true)
         profileCreator = mockk(relaxed = true)
         vpnBackendHolder = mockk(relaxed = true)
+        vpnStateManager = mockk(relaxed = true)
         locationRepository = mockk(relaxed = true)
         advanceParameterRepository = mockk(relaxed = true)
+        autoConnectionManager = mockk(relaxed = true)
         localDb = mockk(relaxed = true)
         Windscribe.appContext = mockk(relaxed = true)
         mockkObject(WindUtilities)
@@ -85,8 +104,11 @@ class WindVpnControllerHydraTest {
             }
         every { preferences.selectedCity } returns 7
         every { preferences.hydraProfileJson } returns profile
+        every { preferences.connectionMode } returns CONNECTION_MODE_AUTO
         every { vpnBackendHolder.activeBackend } returns null
+        every { vpnStateManager.state } returns MutableStateFlow(VPNState(VPNState.Status.Disconnected))
         every { advanceParameterRepository.getForceNode() } returns null
+        every { autoConnectionManager.listOfProtocols } returns ThreadSafeList()
         every { localDb.getDatacenterAndLocation(7) } returns
             DatacenterAndLocation().apply {
                 this.datacenter = datacenter
@@ -96,12 +118,16 @@ class WindVpnControllerHydraTest {
         coEvery { localDb.getFavouritesAsync() } returns emptyList()
         coEvery { locationRepository.updateLocation() } returns 7
         coEvery { profileCreator.createVpnProfileFromWireGuardProfile(any(), any(), any(), any()) } answers {
-            wireGuardHosts += secondArg<VPNParameters>().hostName
+            built += "$PROTO_WIRE_GUARD ${secondArg<VPNParameters>().hostName}"
             wireGuardFronts += arg<HydraFront?>(3)
             "Toronto - The 6"
         }
         every { profileCreator.createIkEV2Profile(any(), any(), any()) } answers {
-            ikev2Hosts += secondArg<VPNParameters>().hostName
+            built += "$PROTO_IKev2 ${secondArg<VPNParameters>().hostName}"
+            "Toronto - The 6"
+        }
+        every { profileCreator.createOpenVpnProfile(any(), any(), any()) } answers {
+            built += "${thirdArg<ProtocolInformation>().protocol} ${secondArg<VPNParameters>().hostName}"
             "Toronto - The 6"
         }
     }
@@ -133,12 +159,12 @@ class WindVpnControllerHydraTest {
             this,
             preferences,
             profileCreator,
-            mockk(relaxed = true),
+            vpnStateManager,
             vpnBackendHolder,
             locationRepository,
             mockk(relaxed = true),
             mockk { every { get() } returns advanceParameterRepository },
-            mockk(relaxed = true),
+            autoConnectionManager,
             mockk(relaxed = true),
             localDb,
             mockk(relaxed = true),
@@ -151,39 +177,132 @@ class WindVpnControllerHydraTest {
             override suspend fun launchVPNService(
                 protocolInformation: ProtocolInformation,
                 connectionId: UUID,
-            ) = Unit
+            ) {
+                launched += protocolInformation.protocol
+            }
+
+            override fun showHydraError(
+                title: Int,
+                message: Int,
+                argument: String,
+            ) {
+                errors += Triple(title, message, argument)
+            }
         }
 
     @Test
     fun `a WireGuard connect picks the node a front names and hands over its front`() =
         runTest {
-            controller().connect(ConnectSource.User, protocolInformation = wireGuard)
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
 
-            assertEquals(listOf("ca-057.example"), wireGuardHosts)
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-057.example"), built)
+            assertEquals("203.0.113.5:51820", wireGuardFronts.single()?.entryEndpoint)
+        }
+
+    /** What failover and every automatic connect ask for: retries, other protocols, other nodes. */
+    @Test
+    fun `no attempt at a fronted location reaches another node, protocol or address`() =
+        runTest {
+            val controller = controller()
+            val attempts =
+                listOf(PROTO_WIRE_GUARD to 0, PROTO_WIRE_GUARD to 1, PROTO_IKev2 to 0, PROTO_UDP to 0) +
+                    listOf(PROTO_TCP to 0, PROTO_STEALTH to 0, PROTO_WS_TUNNEL to 1)
+
+            for ((name, attempt) in attempts) {
+                controller.connect(ConnectSource.App, protocolInformation = protocol(name), attempt = attempt)
+            }
+
+            assertEquals(List(attempts.size) { "$PROTO_WIRE_GUARD ca-057.example" }, built)
+            assertTrue(wireGuardFronts.all { it?.entryEndpoint == "203.0.113.5:51820" })
+            assertEquals(List(attempts.size) { PROTO_WIRE_GUARD }, launched)
+            assertTrue(errors.isEmpty())
+        }
+
+    @Test
+    fun `a fronted node being drained is still reached only through its front`() =
+        runTest {
+            coEvery { localDb.getServersByDatacenter(7) } returns
+                listOf(nodes[0], server(id = 57, hostname = "ca-057.example", weight = 0).copy(forceDisconnect = 1))
+
+            controller().connect(ConnectSource.App, protocolInformation = protocol(PROTO_WIRE_GUARD), attempt = 1)
+
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-057.example"), built)
             assertEquals("203.0.113.5:51820", wireGuardFronts.single()?.entryEndpoint)
         }
 
     @Test
-    fun `the failover retry moves off the fronted node and connects as usual`() =
+    fun `a network rule's protocol in manual mode still goes through the front`() =
         runTest {
-            val controller = controller()
+            every { preferences.connectionMode } returns CONNECTION_MODE_MANUAL
+            every { preferences.savedProtocol } returns PROTO_WIRE_GUARD
 
-            controller.connect(ConnectSource.User, protocolInformation = wireGuard)
-            controller.connect(ConnectSource.App, protocolInformation = wireGuard, attempt = 1)
+            controller().connect(ConnectSource.App, protocolInformation = protocol(PROTO_IKev2))
 
-            assertEquals(listOf("ca-057.example", "ca-056.example"), wireGuardHosts)
-            assertNull(wireGuardFronts[1])
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-057.example"), built)
         }
 
     @Test
-    fun `without a matching front a WireGuard connect is unchanged`() =
+    fun `manual mode on another protocol is refused with the WireGuard error`() =
+        runTest {
+            every { preferences.connectionMode } returns CONNECTION_MODE_MANUAL
+            every { preferences.savedProtocol } returns PROTO_IKev2
+            val connectionId = UUID.randomUUID()
+            val controller = controller()
+
+            controller.connect(ConnectSource.User, connectionId, protocol(PROTO_IKev2))
+
+            assertTrue(built.isEmpty())
+            assertTrue(launched.isEmpty())
+            assertEquals(
+                listOf(Triple(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, "Toronto The 6")),
+                errors,
+            )
+            assertTrue(controller.hydraRouteOf(connectionId) is HydraRoute.NeedsWireGuard)
+        }
+
+    @Test
+    fun `a protocol picked by hand in auto mode is refused the same way`() =
+        runTest {
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_UDP), protocolChosenByUser = true)
+
+            assertTrue(built.isEmpty())
+            assertEquals(R.string.hydra_needs_wireguard_title, errors.single().first)
+        }
+
+    @Test
+    fun `a failed connect through the front with nothing to retry it reports the hydra server`() =
+        runTest {
+            val connectionId = UUID.randomUUID()
+            val controller = controller()
+            controller.connect(ConnectSource.App, connectionId, protocol(PROTO_WIRE_GUARD))
+
+            controller.onConnectFailed(UUID.randomUUID())
+            assertTrue(errors.isEmpty())
+            controller.onConnectFailed(connectionId)
+
+            assertEquals(
+                listOf(Triple(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, "203.0.113.5:51820")),
+                errors,
+            )
+        }
+
+    @Test
+    fun `a location no front names still moves to another node and keeps its protocol`() =
         runTest {
             every { preferences.hydraProfileJson } returns profile.replace("CA-057.example", "us-001.example")
+            coEvery { localDb.getServersByDatacenter(7) } returns nodes.map { it.copy(weight = 1) }
+            val controller = controller()
 
-            controller().connect(ConnectSource.User, protocolInformation = wireGuard)
+            controller.connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+            controller.connect(ConnectSource.App, protocolInformation = protocol(PROTO_WIRE_GUARD), attempt = 1)
+            controller.connect(ConnectSource.App, protocolInformation = protocol(PROTO_IKev2))
 
-            assertEquals(listOf("ca-056.example"), wireGuardHosts)
-            assertNull(wireGuardFronts.single())
+            val (first, retry, ikev2) = built
+            assertTrue(first.startsWith(PROTO_WIRE_GUARD) && retry.startsWith(PROTO_WIRE_GUARD))
+            assertTrue("the retry moved node", first != retry)
+            assertTrue(ikev2.startsWith(PROTO_IKev2))
+            assertEquals(listOf(PROTO_WIRE_GUARD, PROTO_WIRE_GUARD, PROTO_IKev2), launched)
+            assertTrue(wireGuardFronts.all { it == null })
         }
 
     @Test
@@ -191,17 +310,9 @@ class WindVpnControllerHydraTest {
         runTest {
             every { preferences.hydraProfileJson } returns profile.replace("51820", "0")
 
-            controller().connect(ConnectSource.User, protocolInformation = wireGuard)
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
 
-            assertEquals(listOf("ca-056.example"), wireGuardHosts)
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
             assertNull(wireGuardFronts.single())
-        }
-
-    @Test
-    fun `other protocols ignore the profile`() =
-        runTest {
-            controller().connect(ConnectSource.User, protocolInformation = ikev2)
-
-            assertEquals(listOf("ca-056.example"), ikev2Hosts)
         }
 }

@@ -698,4 +698,8 @@ last chosen location.</string>
     <string name="hydra_profile_remove">Remove</string>
     <string name="hydra_profile_front">%1$s via %2$s</string>
     <string name="hydra_profile_import_failed">Couldn\'t import the hydra profile: %1$s</string>
+    <string name="hydra_unreachable_title">Can\'t reach your hydra server</string>
+    <string name="hydra_unreachable_message">Windscribe couldn\'t connect through the hydra server at %1$s. Check that it\'s running (hydra doctor), or remove the hydra profile in Preferences → Connection to connect without it.</string>
+    <string name="hydra_needs_wireguard_title">Hydra needs WireGuard</string>
+    <string name="hydra_needs_wireguard_message">%1$s is set to connect through your hydra server, which works with WireGuard only. Choose WireGuard or Auto, or remove the hydra profile in Preferences → Connection.</string>
 </resources>
