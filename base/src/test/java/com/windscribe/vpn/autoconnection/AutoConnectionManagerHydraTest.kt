@@ -44,9 +44,7 @@ import java.util.UUID
 class AutoConnectionManagerHydraTest {
     private val route =
         HydraRoute.Through(
-            nodeIndex = 1,
-            hostname = "ca-057.example",
-            front = HydraFront("Toronto", "ca-057.example", "198.51.100.57", 443, "203.0.113.5", 51820, "wireguard"),
+            HydraFront("Toronto", "yyz-12-wg.example.com", 12, 443, "203.0.113.5", 51820, "wireguard"),
         )
     private val state = MutableStateFlow(VPNState(VPNState.Status.Disconnected))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

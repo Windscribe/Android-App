@@ -30,6 +30,7 @@ import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.DatacenterAndLocation
+import com.windscribe.vpn.serverlist.entity.Favourite
 import com.windscribe.vpn.serverlist.entity.Server
 import com.windscribe.vpn.state.VPNConnectionStateManager
 import io.mockk.coEvery
@@ -48,12 +49,12 @@ import org.junit.Before
 import org.junit.Test
 import java.util.UUID
 
-/** Which node and protocol a connect gets, and what it refuses, once a hydra profile is loaded. */
+/** Which address, node and protocol a connect gets, and what it refuses, once a hydra profile is loaded. */
 class WindVpnControllerHydraTest {
     private val profile =
         """
-        {"version":1,"kind":"windscribe.hydra.profile","fronts":[{
-          "exit_hostname":"CA-057.example","exit_ip":"198.51.100.57","exit_port":443,
+        {"version":2,"kind":"windscribe.hydra.profile","fronts":[{
+          "datacenter":"yyz-7-wg.example.com","datacenter_id":7,"exit_port":443,
           "entry_ip":"203.0.113.5","entry_port":51820}]}
         """.trimIndent()
 
@@ -74,7 +75,7 @@ class WindVpnControllerHydraTest {
     private val launched = mutableListOf<String>()
     private val errors = mutableListOf<Triple<Int, Int, String>>()
 
-    /** Weight puts the random pick on the first node, so only a preference can move it. */
+    /** Weight puts the random pick on the first node, so only a preference or a retry can move it. */
     private val nodes =
         listOf(
             server(id = 56, hostname = "ca-056.example", weight = 1),
@@ -190,19 +191,57 @@ class WindVpnControllerHydraTest {
             }
         }
 
+    private fun assertAllThroughTheEntry() {
+        assertTrue("fronts: $wireGuardFronts", wireGuardFronts.isNotEmpty())
+        assertTrue("fronts: $wireGuardFronts", wireGuardFronts.all { it?.entryEndpoint == "203.0.113.5:51820" })
+    }
+
     @Test
-    fun `a WireGuard connect picks the node a front names and hands over its front`() =
+    fun `a WireGuard connect to a fronted datacenter dials its entry on the node the app picks`() =
         runTest {
             controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
 
-            assertEquals(listOf("$PROTO_WIRE_GUARD ca-057.example"), built)
-            assertEquals("203.0.113.5:51820", wireGuardFronts.single()?.entryEndpoint)
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
+            assertEquals("yyz-7-wg.example.com", wireGuardFronts.single()?.datacenter)
+            assertAllThroughTheEntry()
+        }
+
+    @Test
+    fun `the front matches by the datacenter's WireGuard hostname whichever node the app picks`() =
+        runTest {
+            // A pinned favourite, then the forced node from advanced parameters, both away from the random pick.
+            coEvery { localDb.getFavouritesAsync() } returns listOf(Favourite(7, null, "ca-057.example"))
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+            coEvery { localDb.getFavouritesAsync() } returns emptyList()
+            every { advanceParameterRepository.getForceNode() } returns "ca-057"
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+
+            assertEquals(List(2) { "$PROTO_WIRE_GUARD ca-057.example" }, built)
+            assertAllThroughTheEntry()
+        }
+
+    @Test
+    fun `two nodes in the fronted datacenter are both dialled through the entry`() =
+        runTest {
+            coEvery { localDb.getServersByDatacenter(7) } returns nodes.map { it.copy(weight = 1) }
+            val controller = controller()
+
+            controller.connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+            controller.connect(ConnectSource.App, protocolInformation = protocol(PROTO_WIRE_GUARD), attempt = 1)
+
+            assertEquals(
+                setOf("$PROTO_WIRE_GUARD ca-056.example", "$PROTO_WIRE_GUARD ca-057.example"),
+                built.toSet(),
+            )
+            assertEquals(2, wireGuardFronts.size)
+            assertAllThroughTheEntry()
         }
 
     /** What failover and every automatic connect ask for: retries, other protocols, other nodes. */
     @Test
-    fun `no attempt at a fronted location reaches another node, protocol or address`() =
+    fun `no attempt at a fronted datacenter reaches another protocol or address`() =
         runTest {
+            coEvery { localDb.getServersByDatacenter(7) } returns nodes.map { it.copy(weight = 1) }
             val controller = controller()
             val attempts =
                 listOf(PROTO_WIRE_GUARD to 0, PROTO_WIRE_GUARD to 1, PROTO_IKev2 to 0, PROTO_UDP to 0) +
@@ -212,22 +251,22 @@ class WindVpnControllerHydraTest {
                 controller.connect(ConnectSource.App, protocolInformation = protocol(name), attempt = attempt)
             }
 
-            assertEquals(List(attempts.size) { "$PROTO_WIRE_GUARD ca-057.example" }, built)
-            assertTrue(wireGuardFronts.all { it?.entryEndpoint == "203.0.113.5:51820" })
+            assertTrue("built: $built", built.size == attempts.size && built.all { it.startsWith("$PROTO_WIRE_GUARD ") })
+            assertEquals(attempts.size, wireGuardFronts.size)
+            assertAllThroughTheEntry()
             assertEquals(List(attempts.size) { PROTO_WIRE_GUARD }, launched)
             assertTrue(errors.isEmpty())
         }
 
     @Test
-    fun `a fronted node being drained is still reached only through its front`() =
+    fun `a node being drained is skipped as usual and the next is reached through the front`() =
         runTest {
-            coEvery { localDb.getServersByDatacenter(7) } returns
-                listOf(nodes[0], server(id = 57, hostname = "ca-057.example", weight = 0).copy(forceDisconnect = 1))
+            coEvery { localDb.getServersByDatacenter(7) } returns listOf(nodes[0].copy(forceDisconnect = 1), nodes[1])
 
-            controller().connect(ConnectSource.App, protocolInformation = protocol(PROTO_WIRE_GUARD), attempt = 1)
+            controller().connect(ConnectSource.App, protocolInformation = protocol(PROTO_WIRE_GUARD))
 
             assertEquals(listOf("$PROTO_WIRE_GUARD ca-057.example"), built)
-            assertEquals("203.0.113.5:51820", wireGuardFronts.single()?.entryEndpoint)
+            assertAllThroughTheEntry()
         }
 
     @Test
@@ -238,7 +277,8 @@ class WindVpnControllerHydraTest {
 
             controller().connect(ConnectSource.App, protocolInformation = protocol(PROTO_IKev2))
 
-            assertEquals(listOf("$PROTO_WIRE_GUARD ca-057.example"), built)
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
+            assertAllThroughTheEntry()
         }
 
     @Test
@@ -287,9 +327,9 @@ class WindVpnControllerHydraTest {
         }
 
     @Test
-    fun `a location no front names still moves to another node and keeps its protocol`() =
+    fun `a datacenter no front names still moves to another node and keeps its protocol`() =
         runTest {
-            every { preferences.hydraProfileJson } returns profile.replace("CA-057.example", "us-001.example")
+            every { preferences.hydraProfileJson } returns profile.replace("\"datacenter_id\":7", "\"datacenter_id\":14")
             coEvery { localDb.getServersByDatacenter(7) } returns nodes.map { it.copy(weight = 1) }
             val controller = controller()
 

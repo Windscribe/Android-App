@@ -249,9 +249,8 @@ class AutoConnectionManager(
 
                 if (shouldRetryNode) {
                     // A hydra-fronted location retries through the same front; nothing else reaches it.
-                    val retryTarget =
-                        if (vpnController.get().hydraRouteOf(vpnState.connectionId) != null) "the hydra front" else "a different node"
-                    logger.info("Retrying with $retryTarget for error: ${vpnState.error?.error}")
+                    val via = if (vpnController.get().hydraRouteOf(vpnState.connectionId) != null) " through the hydra front" else ""
+                    logger.info("Retrying with different node$via for error: ${vpnState.error?.error}")
                     // Drop the handle first: the recursive call opens with attemptJob?.cancel(),
                     // so leaving it set makes the retry cancel its own parent — which surfaces as
                     // UserDisconnect and abandons failover.

@@ -14,24 +14,25 @@ class HydraRouteTest {
     private val profile =
         HydraProfile.parse(
             """
-            {"version":1,"kind":"windscribe.hydra.profile","fronts":[{
-              "exit_hostname":"ca-057.example","exit_ip":"198.51.100.57","exit_port":443,
+            {"version":2,"kind":"windscribe.hydra.profile","fronts":[{
+              "datacenter":"yyz-12-wg.example.com","datacenter_id":12,"exit_port":443,
               "entry_ip":"203.0.113.5","entry_port":51820}]}
             """.trimIndent(),
         )
     private val front = profile.fronts.single()
-    private val toronto = listOf("ca-056.example", "CA-057.example")
+    private val toronto = 12
 
     @Test
-    fun `a location no front names connects as without a profile`() {
-        assertNull(HydraRoute.decide(profile, listOf("us-001.example"), PROTO_IKev2, protocolChosenByUser = true))
+    fun `a datacenter no front names connects as without a profile`() {
+        assertNull(HydraRoute.decide(profile, 14, PROTO_IKev2, protocolChosenByUser = true))
+        assertNull(HydraRoute.decide(profile, 0, PROTO_WIRE_GUARD, protocolChosenByUser = false))
         assertNull(HydraRoute.decide(null, toronto, PROTO_WIRE_GUARD, protocolChosenByUser = false))
     }
 
     @Test
-    fun `WireGuard to a fronted location goes through the front to its node`() {
+    fun `WireGuard to a fronted datacenter goes through the front`() {
         assertEquals(
-            HydraRoute.Through(1, "CA-057.example", front),
+            HydraRoute.Through(front),
             HydraRoute.decide(profile, toronto, PROTO_WIRE_GUARD, protocolChosenByUser = true),
         )
     }
@@ -39,7 +40,7 @@ class HydraRouteTest {
     @Test
     fun `a protocol the app picked becomes WireGuard through the front`() {
         assertEquals(
-            HydraRoute.Through(1, "CA-057.example", front),
+            HydraRoute.Through(front),
             HydraRoute.decide(profile, toronto, PROTO_IKev2, protocolChosenByUser = false),
         )
     }

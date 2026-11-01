@@ -26,8 +26,11 @@ import com.windscribe.vpn.backend.utils.WindVpnController
 import com.windscribe.vpn.decoytraffic.DecoyTrafficController
 import com.windscribe.vpn.decoytraffic.FakeTrafficVolume
 import com.windscribe.vpn.exceptions.WindScribeException
+import com.windscribe.vpn.hydra.HydraFrontListing
 import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.hydra.HydraProfileException
+import com.windscribe.vpn.hydra.listing
+import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.PortMapRepository
 import com.windscribe.vpn.state.VPNConnectionStateManager
@@ -129,6 +132,9 @@ abstract class ConnectionViewModel : ViewModel() {
 
     abstract val hydraProfile: StateFlow<HydraProfile?>
 
+    /** [hydraProfile]'s fronts, named against the server list. */
+    abstract val hydraFronts: StateFlow<List<HydraFrontListing>>
+
     /** Why the last import was refused, for as long as nothing replaced or removed the profile. */
     abstract val hydraImportError: StateFlow<String?>
 
@@ -161,6 +167,7 @@ class ConnectionViewModelImpl
         val portMapRepository: PortMapRepository,
         val vpnController: WindVpnController,
         private val hydraProfileRepository: HydraProfileRepository,
+        private val localDbInterface: LocalDbInterface,
     ) : ConnectionViewModel() {
         private val _showProgress = MutableStateFlow(false)
         override val showProgress: StateFlow<Boolean> = _showProgress
@@ -245,6 +252,8 @@ class ConnectionViewModelImpl
 
         private val _hydraProfile = MutableStateFlow<HydraProfile?>(null)
         override val hydraProfile: StateFlow<HydraProfile?> = _hydraProfile
+        private val _hydraFronts = MutableStateFlow<List<HydraFrontListing>>(emptyList())
+        override val hydraFronts: StateFlow<List<HydraFrontListing>> = _hydraFronts
         private val _hydraImportError = MutableStateFlow<String?>(null)
         override val hydraImportError: StateFlow<String?> = _hydraImportError
 
@@ -252,7 +261,7 @@ class ConnectionViewModelImpl
             loadPortMapItems()
             setDecoyTrafficParameters()
             viewModelScope.launch(Dispatchers.IO) {
-                _hydraProfile.value = hydraProfileRepository.load()
+                showHydraProfile(hydraProfileRepository.load())
             }
         }
 
@@ -631,7 +640,7 @@ class ConnectionViewModelImpl
                     val raw =
                         appContext.contentResolver.openInputStream(uri)?.use { HydraProfile.readText(it) }
                             ?: throw IOException("no content at $uri")
-                    _hydraProfile.value = hydraProfileRepository.import(raw)
+                    showHydraProfile(hydraProfileRepository.import(raw))
                     _hydraImportError.value = null
                 } catch (e: HydraProfileException) {
                     logger.info("Hydra profile refused: ${e.message}")
@@ -649,9 +658,14 @@ class ConnectionViewModelImpl
         override fun onHydraProfileRemoved() {
             viewModelScope.launch(Dispatchers.IO) {
                 hydraProfileRepository.remove()
-                _hydraProfile.value = null
+                showHydraProfile(null)
                 _hydraImportError.value = null
             }
+        }
+
+        private suspend fun showHydraProfile(profile: HydraProfile?) {
+            _hydraFronts.value = profile?.listing(localDbInterface.getDatacentersAsync()).orEmpty()
+            _hydraProfile.value = profile
         }
 
         override fun onCleared() {

@@ -16,27 +16,20 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
 /**
- * A `windscribe.hydra.profile`: private UDP entry points, each fronting one Windscribe WireGuard
- * node. The rules are hydra's own (`src/profile.rs`), so a file hydra writes is a file we accept.
+ * A `windscribe.hydra.profile`: private UDP entry points, each fronting one Windscribe datacenter.
+ * The rules are hydra's own (`src/profile.rs`), so a file hydra writes is a file we accept.
  */
 data class HydraProfile(
     val hydraId: String,
     val createdAt: String,
     val fronts: List<HydraFront>,
 ) {
-    /** The front naming [hostname], compared trimmed and case-insensitively. */
-    fun frontFor(hostname: String?): HydraFront? {
-        val wanted = hostname?.trim().orEmpty()
-        if (wanted.isEmpty()) return null
-        return fronts.firstOrNull { it.exitHostname.trim().equals(wanted, ignoreCase = true) }
-    }
-
-    /** Index of the first of [hostnames] that a front names, or -1. */
-    fun preferredNodeIndex(hostnames: List<String?>): Int = hostnames.indexOfFirst { frontFor(it) != null }
+    /** The front for the datacenter with id [datacenterId] (the server list's `id`, `Datacenter.id`). */
+    fun frontFor(datacenterId: Int): HydraFront? = fronts.firstOrNull { it.fronts(datacenterId) }
 
     companion object {
         const val KIND = "windscribe.hydra.profile"
-        const val VERSION = 1
+        const val VERSION = 2
         const val MAX_BYTES = 64 * 1024
 
         /** @throws HydraProfileException naming what is wrong. */
@@ -69,13 +62,18 @@ data class HydraProfile(
         }
 
         internal const val TOO_LARGE = "profile is larger than 64 KiB"
+        internal const val VERSION_1 = "this profile is from an older hydra and names one server; ask for a new one"
     }
 }
 
+/**
+ * One hydra entry and the datacenter behind it. [location] is the profile's own label. [datacenter] is the
+ * datacenter's WireGuard hostname, which hydra resolves; the app matches on [datacenterId] and only logs it.
+ */
 data class HydraFront(
     val location: String,
-    val exitHostname: String,
-    val exitIp: String,
+    val datacenter: String,
+    val datacenterId: Int,
     val exitPort: Int,
     val entryIp: String,
     val entryPort: Int,
@@ -83,9 +81,12 @@ data class HydraFront(
 ) {
     val entryEndpoint: String
         get() = "$entryIp:$entryPort"
+
+    /** [datacenterId] is this front's datacenter. A location with no datacenter has id 0, which none has. */
+    fun fronts(datacenterId: Int): Boolean = datacenterId == this.datacenterId
 }
 
-/** The WireGuard peer endpoint: [front]'s entry when one fronts the node, else the node's own. */
+/** The WireGuard peer endpoint: [front]'s entry when one fronts the node's datacenter, else the node's own. */
 fun wireGuardPeerEndpoint(
     front: HydraFront?,
     nodeIp: String,
@@ -99,12 +100,13 @@ class HydraProfileException(
 private object HydraProfileParser {
     private val PROFILE_FIELDS = setOf("version", "kind", "hydra_id", "created_at", "fronts")
     private val FRONT_FIELDS =
-        setOf("location", "exit_hostname", "exit_ip", "exit_port", "entry_ip", "entry_port", "protocol")
+        setOf("location", "datacenter", "datacenter_id", "exit_port", "entry_ip", "entry_port", "protocol")
     private val DIGITS = Regex("[0-9]+")
     private val POSITION = Regex("""line \d+ column \d+""")
 
     fun parse(raw: String): HydraProfile {
         if (raw.toByteArray(Charsets.UTF_8).size > HydraProfile.MAX_BYTES) fail(HydraProfile.TOO_LARGE)
+        if (isVersion1(raw)) fail(HydraProfile.VERSION_1)
         val reader = JsonReader(StringReader(raw)).apply { strictness = Strictness.STRICT }
         val profile =
             try {
@@ -118,6 +120,27 @@ private object HydraProfileParser {
         validate(profile)
         return profile.profile
     }
+
+    /** hydra's own order: a version 1 profile gets this message before its fields are judged. */
+    private fun isVersion1(raw: String): Boolean =
+        try {
+            val reader = JsonReader(StringReader(raw)).apply { strictness = Strictness.STRICT }
+            var version1 = false
+            if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    if (reader.nextName() == "version" && reader.peek() == JsonToken.NUMBER) {
+                        version1 = reader.nextString() == "1"
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                reader.endObject()
+            }
+            version1 && reader.peek() == JsonToken.END_DOCUMENT
+        } catch (_: IOException) {
+            false
+        }
 
     private class Parsed(
         val version: String,
@@ -172,8 +195,8 @@ private object HydraProfileParser {
         if (reader.peek() != JsonToken.BEGIN_OBJECT) fail("$front must be an object")
         val seen = mutableSetOf<String>()
         var location = ""
-        var exitHostname: String? = null
-        var exitIp: String? = null
+        var datacenter: String? = null
+        var datacenterId: Int? = null
         var exitPort: Int? = null
         var entryIp: String? = null
         var entryPort: Int? = null
@@ -186,8 +209,8 @@ private object HydraProfileParser {
             val field = "$front: $name"
             when (name) {
                 "location" -> location = readString(reader, field)
-                "exit_hostname" -> exitHostname = readString(reader, field)
-                "exit_ip" -> exitIp = readIpv4(reader, field)
+                "datacenter" -> datacenter = readString(reader, field)
+                "datacenter_id" -> datacenterId = readId(reader, field)
                 "exit_port" -> exitPort = readPort(reader, field)
                 "entry_ip" -> entryIp = readIpv4(reader, field)
                 "entry_port" -> entryPort = readPort(reader, field)
@@ -197,8 +220,8 @@ private object HydraProfileParser {
         reader.endObject()
         return HydraFront(
             location = location,
-            exitHostname = exitHostname ?: fail("$front: missing field exit_hostname"),
-            exitIp = exitIp ?: fail("$front: missing field exit_ip"),
+            datacenter = datacenter ?: fail("$front: missing field datacenter"),
+            datacenterId = datacenterId ?: fail("$front: missing field datacenter_id"),
             exitPort = exitPort ?: fail("$front: missing field exit_port"),
             entryIp = entryIp ?: fail("$front: missing field entry_ip"),
             entryPort = entryPort ?: fail("$front: missing field entry_port"),
@@ -215,8 +238,8 @@ private object HydraProfileParser {
         fronts.forEachIndexed { index, front ->
             val name = "front ${index + 1}"
             if (front.protocol != "wireguard") fail("$name: unsupported protocol \"${front.protocol}\"")
-            if (front.exitHostname.isBlank()) fail("$name: exit_hostname is required")
-            entries.put(front.entryEndpoint, front.exitHostname)?.let { other ->
+            if (!isHostname(front.datacenter)) fail("$name: datacenter \"${front.datacenter}\" is not a hostname")
+            entries.put(front.entryEndpoint, front.datacenter)?.let { other ->
                 fail("$name: entry ${front.entryEndpoint} already maps to $other")
             }
         }
@@ -252,6 +275,17 @@ private object HydraProfileParser {
         return port
     }
 
+    private fun readId(
+        reader: JsonReader,
+        field: String,
+    ): Int {
+        if (reader.peek() != JsonToken.NUMBER) fail("$field must be a number")
+        val literal = reader.nextString()
+        val id = literal.takeIf { DIGITS.matches(it) }?.toIntOrNull()
+        if (id == null || id < 1) fail("$field must be a positive whole number")
+        return id
+    }
+
     private fun readIpv4(
         reader: JsonReader,
         field: String,
@@ -260,6 +294,17 @@ private object HydraProfileParser {
         if (!isDottedIpv4(value)) fail("$field must be a dotted IPv4 address")
         return value
     }
+
+    /** As hydra's `is_hostname`: dot-separated labels of ASCII letters, digits and inner hyphens. */
+    private fun isHostname(name: String): Boolean =
+        name.length <= 253 &&
+            '.' in name &&
+            name.split('.').all { label ->
+                label.length in 1..63 &&
+                    !label.startsWith('-') &&
+                    !label.endsWith('-') &&
+                    label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+            }
 
     /** As Rust's `Ipv4Addr` parses it: four decimal octets, no leading zeros. */
     private fun isDottedIpv4(value: String): Boolean {

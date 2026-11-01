@@ -87,6 +87,7 @@ import com.windscribe.vpn.apppreference.PreferencesKeyConstants.DNS_MODE_CUSTOM
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.DNS_MODE_ROBERT
 import com.windscribe.vpn.constants.FeatureExplainer
 import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.HydraFrontListing
 import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.mocklocation.MockLocationManager.Companion.isAppSelectedInMockLocationList
 import kotlinx.coroutines.flow.Flow
@@ -147,6 +148,7 @@ data class ConnectionUiState(
     val packetSize: Int = 1500,
     val autoDetecting: Boolean = false,
     val hydraProfile: HydraProfile? = null,
+    val hydraFronts: List<HydraFrontListing> = emptyList(),
     val hydraImportError: String? = null,
 )
 
@@ -178,6 +180,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
     val packetSize by viewModel.packetSize.collectAsState()
     val autoDetecting by viewModel.autoDetecting.collectAsState()
     val hydraProfile by viewModel.hydraProfile.collectAsState()
+    val hydraFronts by viewModel.hydraFronts.collectAsState()
     val hydraImportError by viewModel.hydraImportError.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -208,6 +211,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
             packetSize = packetSize,
             autoDetecting = autoDetecting,
             hydraProfile = hydraProfile,
+            hydraFronts = hydraFronts,
             hydraImportError = hydraImportError,
         )
 
@@ -1063,13 +1067,13 @@ private fun HydraProfileItem(
                 style = font14.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.primaryTextColor,
             )
-            profile.fronts.forEach { front ->
+            state.hydraFronts.forEach { front ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text =
                         stringResource(
-                            R.string.hydra_profile_front,
-                            front.location.ifBlank { front.exitHostname.trim() },
+                            if (front.inServerList) R.string.hydra_profile_front else R.string.hydra_profile_front_not_in_server_list,
+                            front.name,
                             front.entryEndpoint,
                         ),
                     style = font14.copy(fontWeight = FontWeight.Normal),
@@ -1172,8 +1176,14 @@ private class ConnectionStateProvider : PreviewParameterProvider<ConnectionUiSta
                         createdAt = "",
                         fronts =
                             listOf(
-                                HydraFront("Toronto", "ca-056.example", "198.51.100.10", 443, "203.0.113.5", 443, "wireguard"),
+                                HydraFront("Toronto", "yyz-12-wg.example", 12, 443, "203.0.113.5", 443, "wireguard"),
+                                HydraFront("Atlantis", "atl-1-wg.example", 1, 443, "203.0.113.5", 1443, "wireguard"),
                             ),
+                    ),
+                hydraFronts =
+                    listOf(
+                        HydraFrontListing("Toronto The 6", "203.0.113.5:443", inServerList = true),
+                        HydraFrontListing("Atlantis", "203.0.113.5:1443", inServerList = false),
                     ),
             ),
         )

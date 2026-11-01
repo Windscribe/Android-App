@@ -4,6 +4,7 @@
 
 package com.windscribe.vpn.hydra
 
+import com.windscribe.vpn.serverlist.entity.Datacenter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -13,16 +14,18 @@ import java.io.ByteArrayInputStream
 
 class HydraProfileTest {
     private fun front(
-        exitHostname: String = "ca-056.example",
+        datacenter: String = "yyz-12-wg.example.com",
+        datacenterId: String = "12",
         entryIp: String = "203.0.113.5",
         entryPort: String = "443",
+        location: String = "Toronto · The 6",
         extra: String = "",
     ): String =
         """
         {
-          "location": "Toronto",
-          "exit_hostname": "$exitHostname",
-          "exit_ip": "198.51.100.10",
+          "location": "$location",
+          "datacenter": "$datacenter",
+          "datacenter_id": $datacenterId,
           "exit_port": 443,
           "entry_ip": "$entryIp",
           "entry_port": $entryPort,
@@ -32,7 +35,7 @@ class HydraProfileTest {
 
     private fun profile(
         fronts: String = front(),
-        version: String = "1",
+        version: String = "2",
         kind: String = "\"windscribe.hydra.profile\"",
         extra: String = "",
     ): String =
@@ -55,7 +58,7 @@ class HydraProfileTest {
         assertEquals("my-server", parsed.hydraId)
         assertEquals("2026-10-28T19:00:00Z", parsed.createdAt)
         assertEquals(
-            listOf(HydraFront("Toronto", "ca-056.example", "198.51.100.10", 443, "203.0.113.5", 443, "wireguard")),
+            listOf(HydraFront("Toronto · The 6", "yyz-12-wg.example.com", 12, 443, "203.0.113.5", 443, "wireguard")),
             parsed.fronts,
         )
     }
@@ -64,8 +67,8 @@ class HydraProfileTest {
     fun `optional fields default as hydra defaults them`() {
         val raw =
             """
-            {"version":1,"kind":"windscribe.hydra.profile","fronts":[{
-              "exit_hostname":"ca-056.example","exit_ip":"198.51.100.10","exit_port":443,
+            {"version":2,"kind":"windscribe.hydra.profile","fronts":[{
+              "datacenter":"yyz-12-wg.example.com","datacenter_id":12,"exit_port":443,
               "entry_ip":"203.0.113.5","entry_port":443}]}
             """.trimIndent()
 
@@ -90,10 +93,67 @@ class HydraProfileTest {
     }
 
     @Test
-    fun `an IPv6 address is rejected`() {
-        val raw = profile().replace("\"198.51.100.10\"", "\"2001:db8::1\"")
+    fun `a field naming one server, as version 1 did, makes the profile invalid`() {
+        assertEquals(
+            "front 1: unknown field exit_ip",
+            rejection(profile(fronts = front(extra = ",\n\"exit_ip\": \"198.51.100.10\""))),
+        )
+        assertEquals(
+            "front 1: unknown field exit_hostname",
+            rejection(profile(fronts = front(extra = ",\n\"exit_hostname\": \"ca-056.example.com\""))),
+        )
+    }
 
-        assertEquals("front 1: exit_ip must be a dotted IPv4 address", rejection(raw))
+    @Test
+    fun `a version 1 profile is refused with its own message`() {
+        val raw =
+            """
+            {"version":1,"kind":"windscribe.hydra.profile","hydra_id":"my-server","fronts":[{
+              "location":"Toronto","exit_hostname":"ca-056.example","exit_ip":"198.51.100.10","exit_port":443,
+              "entry_ip":"203.0.113.5","entry_port":443,"protocol":"wireguard"}]}
+            """.trimIndent()
+
+        assertEquals("this profile is from an older hydra and names one server; ask for a new one", rejection(raw))
+        assertEquals(HydraProfile.VERSION_1, rejection(profile(fronts = front(), version = "1")))
+    }
+
+    @Test
+    fun `an IPv6 entry is rejected`() {
+        assertEquals(
+            "front 1: entry_ip must be a dotted IPv4 address",
+            rejection(profile(fronts = front(entryIp = "2001:db8::1"))),
+        )
+    }
+
+    @Test
+    fun `the datacenter must be a hostname`() {
+        for (datacenter in listOf("", "localhost", "a..example", "-a.example", "a-.example", "a b.example", "a_b.example")) {
+            assertEquals(
+                "datacenter $datacenter",
+                "front 1: datacenter \"$datacenter\" is not a hostname",
+                rejection(profile(fronts = front(datacenter = datacenter))),
+            )
+        }
+        val longLabel = "a".repeat(64) + ".example"
+        assertEquals(
+            "front 1: datacenter \"$longLabel\" is not a hostname",
+            rejection(profile(fronts = front(datacenter = longLabel))),
+        )
+        val labels = List(4) { "a".repeat(62) }.joinToString(".")
+        assertEquals(
+            "front 1: datacenter \"$labels.ab\" is not a hostname",
+            rejection(profile(fronts = front(datacenter = "$labels.ab"))),
+        )
+        for (datacenter in listOf("$labels.a", "locl-1-wg.dev.test", "YYZ-12-WG.example.com")) {
+            assertEquals(
+                datacenter,
+                HydraProfile
+                    .parse(profile(fronts = front(datacenter = datacenter)))
+                    .fronts
+                    .single()
+                    .datacenter,
+            )
+        }
     }
 
     @Test
@@ -137,7 +197,7 @@ class HydraProfileTest {
             "unsupported profile kind \"windscribe.other\"",
             rejection(profile(kind = "\"windscribe.other\"")),
         )
-        assertEquals("unsupported profile version 2", rejection(profile(version = "2")))
+        assertEquals("unsupported profile version 3", rejection(profile(version = "3")))
     }
 
     @Test
@@ -147,10 +207,10 @@ class HydraProfileTest {
 
     @Test
     fun `two fronts on the same entry are rejected`() {
-        val fronts = front(exitHostname = "ca-056.example") + "," + front(exitHostname = "ca-057.example")
+        val fronts = front(datacenter = "yyz-12-wg.example.com") + "," + front(datacenter = "yyz-13-wg.example.com")
 
         assertEquals(
-            "front 2: entry 203.0.113.5:443 already maps to ca-056.example",
+            "front 2: entry 203.0.113.5:443 already maps to yyz-12-wg.example.com",
             rejection(profile(fronts = fronts)),
         )
     }
@@ -163,20 +223,31 @@ class HydraProfileTest {
     }
 
     @Test
-    fun `a blank exit_hostname is rejected`() {
-        assertEquals("front 1: exit_hostname is required", rejection(profile(fronts = front(exitHostname = "  "))))
+    fun `a missing required field is named`() {
+        assertEquals("front 1: missing field exit_port", rejection(profile().replace("\"exit_port\": 443,", "")))
+        assertEquals(
+            "front 1: missing field datacenter",
+            rejection(profile().replace("\"datacenter\": \"yyz-12-wg.example.com\",", "")),
+        )
+        assertEquals("front 1: missing field datacenter_id", rejection(profile().replace("\"datacenter_id\": 12,", "")))
     }
 
     @Test
-    fun `a missing required field is named`() {
-        val raw = profile().replace("\"exit_port\": 443,", "")
-
-        assertEquals("front 1: missing field exit_port", rejection(raw))
+    fun `a datacenter id is a positive whole number`() {
+        assertEquals(2147483647, HydraProfile.parse(profile(fronts = front(datacenterId = "2147483647"))).fronts.single().datacenterId)
+        for (id in listOf("0", "-1", "12.5", "1e2", "2147483648")) {
+            assertEquals(
+                id,
+                "front 1: datacenter_id must be a positive whole number",
+                rejection(profile(fronts = front(datacenterId = id))),
+            )
+        }
+        assertEquals("front 1: datacenter_id must be a number", rejection(profile(fronts = front(datacenterId = "\"12\""))))
     }
 
     @Test
     fun `a repeated field is rejected`() {
-        assertEquals("duplicate field version", rejection(profile(extra = ",\n\"version\": 1")))
+        assertEquals("duplicate field version", rejection(profile(extra = ",\n\"version\": 2")))
     }
 
     @Test
@@ -211,31 +282,47 @@ class HydraProfileTest {
     }
 
     @Test
-    fun `a front matches its node case-insensitively and trimmed`() {
-        val parsed = HydraProfile.parse(profile(fronts = front(exitHostname = " CA-056.Example ")))
+    fun `a front matches its datacenter's id`() {
+        val parsed = HydraProfile.parse(profile(fronts = front(datacenterId = "12")))
 
-        assertEquals("203.0.113.5:443", parsed.frontFor("ca-056.example")?.entryEndpoint)
-        assertEquals("203.0.113.5:443", parsed.frontFor("  CA-056.EXAMPLE\n")?.entryEndpoint)
+        assertEquals("203.0.113.5:443", parsed.frontFor(12)?.entryEndpoint)
     }
 
     @Test
-    fun `no front matches another node, a prefix of the hostname, or nothing`() {
-        val parsed = HydraProfile.parse(profile())
+    fun `no front matches another datacenter's id, even under this one's hostname, or a location with none`() {
+        val parsed = HydraProfile.parse(profile(fronts = front(datacenter = "yyz-12-wg.example.com", datacenterId = "3")))
 
-        assertNull(parsed.frontFor("ca-057.example"))
-        assertNull(parsed.frontFor("ca-056"))
-        assertNull(parsed.frontFor(""))
-        assertNull(parsed.frontFor(null))
+        assertNull(parsed.frontFor(12))
+        assertNull(parsed.frontFor(0))
     }
 
     @Test
-    fun `the preferred node is the first one a front names`() {
+    fun `a front is listed by the server list's name for its datacenter`() {
         val fronts =
-            front(exitHostname = "ca-057.example", entryPort = "1443") + "," + front(exitHostname = "ca-056.example")
-        val parsed = HydraProfile.parse(profile(fronts = fronts))
+            front(datacenter = "yyz-12-wg.example.com", datacenterId = "12", location = "Anywhere") + "," +
+                front(datacenter = "atl-1-wg.example.com", datacenterId = "1", entryPort = "1443", location = "Atlantis") + "," +
+                front(datacenter = "zzz-9-wg.example.com", datacenterId = "9", entryPort = "2443", location = "")
+        val toronto =
+            Datacenter().apply {
+                id = 12
+                nodeName = "Toronto"
+                nickName = "The 6"
+            }
+        val montreal =
+            Datacenter().apply {
+                id = 14
+                nodeName = "Montreal"
+                nickName = "Bagel Poutine"
+            }
 
-        assertEquals(1, parsed.preferredNodeIndex(listOf("ca-055.example", "ca-056.example", "ca-057.example")))
-        assertEquals(-1, parsed.preferredNodeIndex(listOf("ca-055.example", null)))
+        assertEquals(
+            listOf(
+                HydraFrontListing("Toronto The 6", "203.0.113.5:443", inServerList = true),
+                HydraFrontListing("Atlantis", "203.0.113.5:1443", inServerList = false),
+                HydraFrontListing("zzz-9-wg.example.com", "203.0.113.5:2443", inServerList = false),
+            ),
+            HydraProfile.parse(profile(fronts = fronts)).listing(listOf(montreal, toronto)),
+        )
     }
 
     @Test

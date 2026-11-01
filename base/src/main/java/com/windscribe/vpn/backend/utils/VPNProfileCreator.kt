@@ -591,8 +591,8 @@ class VPNProfileCreator
                 }.joinToString(" ") { it.trim() }
 
         /**
-         * @param hydraFront a front naming this node. Its entry replaces the peer endpoint; the
-         * node's key, Amnezia params and `WgConfigs/init` stay the node's own.
+         * @param hydraFront the front for this node's datacenter. Its entry replaces the peer endpoint;
+         * the key, Amnezia params and `WgConfigs/init` stay the node's own.
          */
         suspend fun createVpnProfileFromWireGuardProfile(
             lastSelectedLocation: LastSelectedLocation,
@@ -614,7 +614,7 @@ class VPNProfileCreator
                     val anInterface = createWireGuardInterface(remoteParamsResponse.data)
                     builder.setInterface(anInterface)
                     if (hydraFront != null) {
-                        logger.info("Selected hydra entry ${hydraFront.entryEndpoint} for ${vpnParameters.hostName}")
+                        logger.info("Selected hydra entry ${hydraFront.entryEndpoint} for ${hydraFront.datacenter}")
                     }
                     val peer =
                         createWireGuardPeer(

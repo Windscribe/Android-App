@@ -254,32 +254,50 @@ open class WindVpnController
                 localDbInterface.getDatacenterAndLocation(selectedCity)
                     ?: throw Exception("City not found in database: $selectedCity")
             val city = cityAndRegion.datacenter
-            val allNodes = localDbInterface.getServersByDatacenter(city.id)
-            // Draining nodes count: a fronted node being drained must not open a direct way in.
             val route =
                 HydraRoute.decide(
                     loadHydraProfile(),
-                    allNodes.map { it.hostname },
+                    city.id,
                     config.protocol,
                     protocolChosenByUser || isManualProtocol(config),
                 )
             lastHydraRoute = route?.let { connectionId to it }
-            val nodes = allNodes.filter { it.isConnectable }
-            if (route == null && nodes.isEmpty()) {
-                throw Exception("No eligible node in datacenter: ${city.id}")
-            }
             if (route is HydraRoute.NeedsWireGuard) {
                 throw HydraNeedsWireGuardException(route, listOfNotNull(city.nodeName, city.nickName).joinToString(" "))
             }
+            val nodes = localDbInterface.getServersByDatacenter(city.id).filter { it.isConnectable }
+            if (nodes.isEmpty()) {
+                throw Exception("No eligible node in datacenter: ${city.id}")
+            }
             val protocol =
                 if (route != null && config.protocol != PROTO_WIRE_GUARD) {
-                    logger.info("${route.front.exitHostname.trim()} is behind hydra; WireGuard instead of $config.")
+                    logger.info("${route.front.datacenter} is behind hydra; WireGuard instead of $config.")
                     wireGuardProtocol().also { autoConnectionManager.setSelectedProtocol(it) }
                 } else {
                     config
                 }
+            val pinnedIp =
+                localDbInterface
+                    .getFavouritesAsync()
+                    .firstOrNull { it.id == selectedCity && it.pinnedNodeIp != null }
+                    ?.pinnedNodeIp
+            val pinnedNode = nodes.firstOrNull { WindUtilities.hostnamesMatch(it.hostname, pinnedIp) }
+            // Random node
+            var randomIndex = Util.getRandomNode(lastUsedRandomIndex, attempt, nodes)
+            // Node if hostname is provided to retry same hostname
+            nodes.forEachIndexed { index, node ->
+                if (WindUtilities.hostnamesMatch(node.hostname, hostname)) {
+                    randomIndex = index
+                }
+            }
+            // Node with forced hostname from advance parameter
+            val forcedNodeIndex = getForcedNodeIndex(nodes)
+            if (forcedNodeIndex != -1) {
+                logger.debug("Forcing node to {}", nodes[forcedNodeIndex])
+                randomIndex = forcedNodeIndex
+            }
             val selectedNode: Server =
-                if (route is HydraRoute.Through) allNodes[route.nodeIndex] else pickNode(nodes, selectedCity, attempt, hostname)
+                if (pinnedNode != null && attempt == 0) pinnedNode else nodes[randomIndex]
             logger.debug(
                 "Selected node: {} ip={} ip2={} ip3={} health={}",
                 selectedNode.hostname,
@@ -288,6 +306,7 @@ open class WindVpnController
                 selectedNode.ip3,
                 selectedNode.health,
             )
+            lastUsedRandomIndex = randomIndex
             val coordinatesArray = (city.coordinates ?: "").split(",".toRegex()).toTypedArray()
             val ikev2Ip = selectedNode.ip
             val udpIp = selectedNode.ip2
@@ -330,37 +349,6 @@ open class WindVpnController
             return profile to protocol
         }
 
-        /** The usual pick: pinned favourite first, then a forced node, then a weighted random one. */
-        private suspend fun pickNode(
-            nodes: List<Server>,
-            selectedCity: Int,
-            attempt: Int,
-            hostname: String?,
-        ): Server {
-            val pinnedIp =
-                localDbInterface
-                    .getFavouritesAsync()
-                    .firstOrNull { it.id == selectedCity && it.pinnedNodeIp != null }
-                    ?.pinnedNodeIp
-            val pinnedNode = nodes.firstOrNull { WindUtilities.hostnamesMatch(it.hostname, pinnedIp) }
-            // Random node
-            var randomIndex = Util.getRandomNode(lastUsedRandomIndex, attempt, nodes)
-            // Node if hostname is provided to retry same hostname
-            nodes.forEachIndexed { index, node ->
-                if (WindUtilities.hostnamesMatch(node.hostname, hostname)) {
-                    randomIndex = index
-                }
-            }
-            // Node with forced hostname from advance parameter
-            val forcedNodeIndex = getForcedNodeIndex(nodes)
-            if (forcedNodeIndex != -1) {
-                logger.debug("Forcing node to {}", nodes[forcedNodeIndex])
-                randomIndex = forcedNodeIndex
-            }
-            lastUsedRandomIndex = randomIndex
-            return if (pinnedNode != null && attempt == 0) pinnedNode else nodes[randomIndex]
-        }
-
         /** A broken profile is ignored: it must not stop a location connecting as it always has. */
         private fun loadHydraProfile(): HydraProfile? =
             runCatching { hydraProfileRepository.load() }
@@ -383,7 +371,7 @@ open class WindVpnController
         /** Reports a connect that went [route] and failed, once nothing will retry it. */
         fun giveUpOnHydra(route: HydraRoute.Through) {
             val entry = route.front.entryEndpoint
-            logger.info("Hydra entry $entry for ${route.hostname} failed; not connecting without it")
+            logger.info("Hydra entry $entry for ${route.front.datacenter} failed; not connecting without it")
             showHydraError(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, entry)
         }
 
