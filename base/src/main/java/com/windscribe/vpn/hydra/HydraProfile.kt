@@ -18,11 +18,15 @@ import java.nio.charset.CodingErrorAction
 /**
  * A `windscribe.hydra.profile`: private UDP entry points, each fronting one Windscribe datacenter.
  * The rules are hydra's own (`src/profile.rs`), so a file hydra writes is a file we accept.
+ *
+ * [all] is hydra's word that [fronts] covers every Windscribe datacenter. Only Preferences reads it;
+ * a connect still needs a front with the location's datacenter id.
  */
 data class HydraProfile(
     val hydraId: String,
     val createdAt: String,
     val fronts: List<HydraFront>,
+    val all: Boolean = false,
 ) {
     /** The front for the datacenter with id [datacenterId] (the server list's `id`, `Datacenter.id`). */
     fun frontFor(datacenterId: Int): HydraFront? = fronts.firstOrNull { it.fronts(datacenterId) }
@@ -98,7 +102,7 @@ class HydraProfileException(
 ) : Exception(message)
 
 private object HydraProfileParser {
-    private val PROFILE_FIELDS = setOf("version", "kind", "hydra_id", "created_at", "fronts")
+    private val PROFILE_FIELDS = setOf("version", "kind", "hydra_id", "created_at", "fronts", "all")
     private val FRONT_FIELDS =
         setOf("location", "datacenter", "datacenter_id", "exit_port", "entry_ip", "entry_port", "protocol")
     private val DIGITS = Regex("[0-9]+")
@@ -156,6 +160,7 @@ private object HydraProfileParser {
         var hydraId = ""
         var createdAt = ""
         var fronts: List<HydraFront>? = null
+        var all = false
         reader.beginObject()
         while (reader.hasNext()) {
             val name = reader.nextName()
@@ -167,13 +172,14 @@ private object HydraProfileParser {
                 "hydra_id" -> hydraId = readString(reader, name)
                 "created_at" -> createdAt = readString(reader, name)
                 "fronts" -> fronts = readFronts(reader)
+                "all" -> all = readBoolean(reader, name)
             }
         }
         reader.endObject()
         return Parsed(
             version = version ?: fail("missing field version"),
             kind = kind ?: fail("missing field kind"),
-            profile = HydraProfile(hydraId, createdAt, fronts ?: fail("missing field fronts")),
+            profile = HydraProfile(hydraId, createdAt, fronts ?: fail("missing field fronts"), all),
         )
     }
 
@@ -251,6 +257,14 @@ private object HydraProfileParser {
     ): String {
         if (reader.peek() != JsonToken.STRING) fail("$field must be a string")
         return reader.nextString()
+    }
+
+    private fun readBoolean(
+        reader: JsonReader,
+        field: String,
+    ): Boolean {
+        if (reader.peek() != JsonToken.BOOLEAN) fail("$field must be true or false")
+        return reader.nextBoolean()
     }
 
     /** The literal, so a version beyond any integer type is still reported as unsupported. */

@@ -12,7 +12,6 @@ import com.windscribe.vpn.serverlist.entity.Datacenter
  */
 data class HydraFrontListing(
     val name: String,
-    val entryEndpoint: String,
     val inServerList: Boolean,
 )
 
@@ -26,7 +25,49 @@ fun HydraProfile.listing(datacenters: List<Datacenter>): List<HydraFrontListing>
                 ?.ifBlank { null }
         HydraFrontListing(
             name = name ?: front.location.ifBlank { front.datacenter },
-            entryEndpoint = front.entryEndpoint,
             inServerList = name != null,
         )
     }
+
+/**
+ * One line of what Preferences says about a profile's locations. [All] and [Front] are what the user
+ * has to select to go through hydra; [More] and [Hint] support them.
+ */
+sealed interface HydraLocationLine {
+    /** The profile fronts every datacenter. */
+    data object All : HydraLocationLine
+
+    /** A front by name; one not in the server list is marked so. */
+    data class Front(
+        val listing: HydraFrontListing,
+    ) : HydraLocationLine
+
+    /** How many fronts are left unnamed. */
+    data class More(
+        val count: Int,
+    ) : HydraLocationLine
+
+    /** Select the location to go through hydra: [single] when the profile fronts one. */
+    data class Hint(
+        val single: Boolean,
+    ) : HydraLocationLine
+
+    companion object {
+        /** Fronts named before the rest are counted. */
+        const val NAMED = 3
+    }
+}
+
+/**
+ * The profile's locations as Preferences shows them: all of them, or the first [HydraLocationLine.NAMED]
+ * fronts named against [datacenters], how many more, and the hint to select one.
+ */
+fun HydraProfile.locationLines(datacenters: List<Datacenter>): List<HydraLocationLine> {
+    if (all) return listOf(HydraLocationLine.All)
+    val listed = listing(datacenters)
+    return buildList {
+        listed.take(HydraLocationLine.NAMED).forEach { add(HydraLocationLine.Front(it)) }
+        if (listed.size > HydraLocationLine.NAMED) add(HydraLocationLine.More(listed.size - HydraLocationLine.NAMED))
+        add(HydraLocationLine.Hint(single = listed.size == 1))
+    }
+}

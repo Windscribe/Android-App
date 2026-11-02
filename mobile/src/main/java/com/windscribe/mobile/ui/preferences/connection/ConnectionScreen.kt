@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,6 +89,7 @@ import com.windscribe.vpn.apppreference.PreferencesKeyConstants.DNS_MODE_ROBERT
 import com.windscribe.vpn.constants.FeatureExplainer
 import com.windscribe.vpn.hydra.HydraFront
 import com.windscribe.vpn.hydra.HydraFrontListing
+import com.windscribe.vpn.hydra.HydraLocationLine
 import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.mocklocation.MockLocationManager.Companion.isAppSelectedInMockLocationList
 import kotlinx.coroutines.flow.Flow
@@ -148,7 +150,7 @@ data class ConnectionUiState(
     val packetSize: Int = 1500,
     val autoDetecting: Boolean = false,
     val hydraProfile: HydraProfile? = null,
-    val hydraFronts: List<HydraFrontListing> = emptyList(),
+    val hydraLocations: List<HydraLocationLine> = emptyList(),
     val hydraImportError: String? = null,
 )
 
@@ -180,7 +182,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
     val packetSize by viewModel.packetSize.collectAsState()
     val autoDetecting by viewModel.autoDetecting.collectAsState()
     val hydraProfile by viewModel.hydraProfile.collectAsState()
-    val hydraFronts by viewModel.hydraFronts.collectAsState()
+    val hydraLocations by viewModel.hydraLocations.collectAsState()
     val hydraImportError by viewModel.hydraImportError.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -211,7 +213,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
             packetSize = packetSize,
             autoDetecting = autoDetecting,
             hydraProfile = hydraProfile,
-            hydraFronts = hydraFronts,
+            hydraLocations = hydraLocations,
             hydraImportError = hydraImportError,
         )
 
@@ -1067,18 +1069,9 @@ private fun HydraProfileItem(
                 style = font14.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.primaryTextColor,
             )
-            state.hydraFronts.forEach { front ->
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text =
-                        stringResource(
-                            if (front.inServerList) R.string.hydra_profile_front else R.string.hydra_profile_front_not_in_server_list,
-                            front.name,
-                            front.entryEndpoint,
-                        ),
-                    style = font14.copy(fontWeight = FontWeight.Normal),
-                    color = MaterialTheme.colorScheme.preferencesSubtitleColor,
-                )
+            state.hydraLocations.forEachIndexed { index, line ->
+                Spacer(modifier = Modifier.height(if (index == 0) 8.dp else 4.dp))
+                HydraLocationText(line)
             }
         }
         Spacer(modifier = Modifier.height(13.5.dp))
@@ -1099,6 +1092,32 @@ private fun HydraProfileItem(
             )
         }
     }
+}
+
+/** Locations stand out from the text around them: the user has to select one to go through hydra. */
+@Composable
+private fun HydraLocationText(line: HydraLocationLine) {
+    val location = line is HydraLocationLine.All || line is HydraLocationLine.Front
+    Text(
+        text =
+            when (line) {
+                HydraLocationLine.All -> stringResource(R.string.hydra_profile_all_locations)
+                is HydraLocationLine.Front ->
+                    if (line.listing.inServerList) {
+                        line.listing.name
+                    } else {
+                        stringResource(R.string.hydra_profile_front_not_in_server_list, line.listing.name)
+                    }
+                is HydraLocationLine.More -> pluralStringResource(R.plurals.hydra_profile_more_locations, line.count, line.count)
+                is HydraLocationLine.Hint ->
+                    stringResource(
+                        if (line.single) R.string.hydra_profile_select_location else R.string.hydra_profile_select_one_of_locations,
+                    )
+            },
+        style = font14.copy(fontWeight = if (location) FontWeight.SemiBold else FontWeight.Normal),
+        color = if (location) MaterialTheme.colorScheme.primaryTextColor else MaterialTheme.colorScheme.preferencesSubtitleColor,
+        textAlign = TextAlign.Start,
+    )
 }
 
 @Composable
@@ -1180,10 +1199,11 @@ private class ConnectionStateProvider : PreviewParameterProvider<ConnectionUiSta
                                 HydraFront("Atlantis", "atl-1-wg.example", 1, 443, "203.0.113.5", 1443, "wireguard"),
                             ),
                     ),
-                hydraFronts =
+                hydraLocations =
                     listOf(
-                        HydraFrontListing("Toronto The 6", "203.0.113.5:443", inServerList = true),
-                        HydraFrontListing("Atlantis", "203.0.113.5:1443", inServerList = false),
+                        HydraLocationLine.Front(HydraFrontListing("Toronto The 6", inServerList = true)),
+                        HydraLocationLine.Front(HydraFrontListing("Atlantis", inServerList = false)),
+                        HydraLocationLine.Hint(single = false),
                     ),
             ),
         )

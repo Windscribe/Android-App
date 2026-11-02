@@ -26,10 +26,10 @@ import com.windscribe.vpn.backend.utils.WindVpnController
 import com.windscribe.vpn.decoytraffic.DecoyTrafficController
 import com.windscribe.vpn.decoytraffic.FakeTrafficVolume
 import com.windscribe.vpn.exceptions.WindScribeException
-import com.windscribe.vpn.hydra.HydraFrontListing
+import com.windscribe.vpn.hydra.HydraLocationLine
 import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.hydra.HydraProfileException
-import com.windscribe.vpn.hydra.listing
+import com.windscribe.vpn.hydra.locationLines
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.PortMapRepository
@@ -132,8 +132,8 @@ abstract class ConnectionViewModel : ViewModel() {
 
     abstract val hydraProfile: StateFlow<HydraProfile?>
 
-    /** [hydraProfile]'s fronts, named against the server list. */
-    abstract val hydraFronts: StateFlow<List<HydraFrontListing>>
+    /** What [hydraProfile] fronts, named against the server list. */
+    abstract val hydraLocations: StateFlow<List<HydraLocationLine>>
 
     /** Why the last import was refused, for as long as nothing replaced or removed the profile. */
     abstract val hydraImportError: StateFlow<String?>
@@ -252,8 +252,8 @@ class ConnectionViewModelImpl
 
         private val _hydraProfile = MutableStateFlow<HydraProfile?>(null)
         override val hydraProfile: StateFlow<HydraProfile?> = _hydraProfile
-        private val _hydraFronts = MutableStateFlow<List<HydraFrontListing>>(emptyList())
-        override val hydraFronts: StateFlow<List<HydraFrontListing>> = _hydraFronts
+        private val _hydraLocations = MutableStateFlow<List<HydraLocationLine>>(emptyList())
+        override val hydraLocations: StateFlow<List<HydraLocationLine>> = _hydraLocations
         private val _hydraImportError = MutableStateFlow<String?>(null)
         override val hydraImportError: StateFlow<String?> = _hydraImportError
 
@@ -664,7 +664,7 @@ class ConnectionViewModelImpl
         }
 
         private suspend fun showHydraProfile(profile: HydraProfile?) {
-            _hydraFronts.value = profile?.listing(localDbInterface.getDatacentersAsync()).orEmpty()
+            _hydraLocations.value = profile?.locationLines(localDbInterface.getDatacentersAsync()).orEmpty()
             _hydraProfile.value = profile
         }
 

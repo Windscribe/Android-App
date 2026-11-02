@@ -6,6 +6,7 @@ package com.windscribe.vpn.hydra
 
 import com.windscribe.vpn.serverlist.entity.Datacenter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -82,6 +83,28 @@ class HydraProfileTest {
     @Test
     fun `an unknown top-level field is rejected`() {
         assertEquals("unknown field operator", rejection(profile(extra = ",\n\"operator\": \"x\"")))
+    }
+
+    @Test
+    fun `all is read as written, and false when absent`() {
+        assertTrue(HydraProfile.parse(profile(extra = ",\n\"all\": true")).all)
+        assertFalse(HydraProfile.parse(profile(extra = ",\n\"all\": false")).all)
+        assertFalse(HydraProfile.parse(profile()).all)
+    }
+
+    @Test
+    fun `all that is not true or false is rejected`() {
+        for (value in listOf("\"true\"", "1", "null", "[]")) {
+            assertEquals(value, "all must be true or false", rejection(profile(extra = ",\n\"all\": $value")))
+        }
+        assertEquals("duplicate field all", rejection(profile(extra = ",\n\"all\": true,\n\"all\": true")))
+    }
+
+    @Test
+    fun `accepting all accepts no other new field`() {
+        assertEquals("unknown field All", rejection(profile(extra = ",\n\"All\": true")))
+        assertEquals("unknown field every", rejection(profile(extra = ",\n\"all\": true,\n\"every\": true")))
+        assertEquals("front 1: unknown field all", rejection(profile(fronts = front(extra = ",\n\"all\": true"))))
     }
 
     @Test
@@ -234,7 +257,14 @@ class HydraProfileTest {
 
     @Test
     fun `a datacenter id is a positive whole number`() {
-        assertEquals(2147483647, HydraProfile.parse(profile(fronts = front(datacenterId = "2147483647"))).fronts.single().datacenterId)
+        assertEquals(
+            2147483647,
+            HydraProfile
+                .parse(profile(fronts = front(datacenterId = "2147483647")))
+                .fronts
+                .single()
+                .datacenterId,
+        )
         for (id in listOf("0", "-1", "12.5", "1e2", "2147483648")) {
             assertEquals(
                 id,
@@ -317,9 +347,9 @@ class HydraProfileTest {
 
         assertEquals(
             listOf(
-                HydraFrontListing("Toronto The 6", "203.0.113.5:443", inServerList = true),
-                HydraFrontListing("Atlantis", "203.0.113.5:1443", inServerList = false),
-                HydraFrontListing("zzz-9-wg.example.com", "203.0.113.5:2443", inServerList = false),
+                HydraFrontListing("Toronto The 6", inServerList = true),
+                HydraFrontListing("Atlantis", inServerList = false),
+                HydraFrontListing("zzz-9-wg.example.com", inServerList = false),
             ),
             HydraProfile.parse(profile(fronts = fronts)).listing(listOf(montreal, toronto)),
         )
