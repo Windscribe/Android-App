@@ -443,9 +443,9 @@ It runs for WireGuard only, and not for a user-supplied config, which answers to
 An imported hydra profile (Preferences → Connection) lists fronts: a private UDP entry
 (`entry_ip:entry_port`) and the datacenter behind it, named by its WireGuard hostname and its id. A
 front applies to a server list location when its `datacenter_id` equals the location's `Datacenter.id`
-(`HydraRoute.decide`). The hostname is what hydra resolves; the app only logs it, since its domain is
-the API's first alternate zone, which can change for every datacenter at once. The node is picked as usual; WireGuard then dials the entry instead
-of the node, and hydra forwards to the datacenter's servers, which share its key.
+(`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the datacenter id, which
+DNS changes don't move, and only logs the hostname. The node is picked as usual; WireGuard then dials
+the entry instead of the node, and hydra forwards to one of the datacenter's servers.
 
 A fronted datacenter is reached that way or not at all. Auto and network-rule protocols become
 WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs WireGuard"). The node
