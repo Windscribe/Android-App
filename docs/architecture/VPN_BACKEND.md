@@ -453,9 +453,11 @@ WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs Wir
 retry stays on the entry, the protocol walk does not run, `shouldSwitchProtocol` stays off, and a
 final failure says "Can't reach your hydra server". Static IPs and custom configs ignore the profile.
 
-A refusal ends the session as `ConnectRefused`, not `ConnectFailed`: nothing was attempted, so the
-device is not blocked over a protocol pick only the user can change. A connect that did go through the
-front and failed is an ordinary `ConnectFailed` and blocks as any other would.
+A refusal is decided before a connect starts — `WindVpnController.refusedByHydra`, which
+`AutoConnectionManager` asks ahead of every attempt the user's own protocol drives — or the handover
+teardown takes the live session first. The profile build decides again, since `setLocationToConnect`
+can move the location, and ends that session as `ConnectRefused`, which does not block. A connect that
+did go through the front and failed is an ordinary `ConnectFailed` and blocks as any other would.
 
 ### Failing over needs a foreground Activity
 

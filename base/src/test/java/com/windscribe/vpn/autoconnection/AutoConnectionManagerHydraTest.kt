@@ -8,6 +8,7 @@ import com.windscribe.vpn.Windscribe
 import com.windscribe.vpn.apppreference.PreferencesHelper
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.CONNECTION_MODE_AUTO
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.CONNECTION_MODE_MANUAL
+import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_IKev2
 import com.windscribe.vpn.backend.VPNState
 import com.windscribe.vpn.backend.utils.ConnectSource
 import com.windscribe.vpn.backend.utils.WindVpnController
@@ -105,6 +106,38 @@ class AutoConnectionManagerHydraTest {
             // Every ending of the walk cancels its own continuation.
             runCatching { manager.connectInForeground(ConnectSource.User) }
         }
+
+    /** Opens the protocol change dialog and picks [protocol] in it. */
+    private fun changeProtocolTo(protocol: String) {
+        every { ui.launchFragment(any(), FragmentType.ConnectionChange, any(), any()) } answers {
+            thirdArg<AutoConnectionModeCallback>().onProtocolSelect(protocol(protocol))
+            true
+        }
+        runBlocking { runCatching { manager.changeProtocolInForeground(ConnectSource.User) } }
+    }
+
+    private fun protocol(name: String) = ProtocolInformation(name, "443", name, ProtocolConnectionStatus.Disconnected)
+
+    /** The session the change would replace is already up, and must survive the refusal. */
+    @Test
+    fun `a protocol the front cannot carry never reaches a connect`() {
+        coEvery { controller.refusedByHydra(any(), any()) } returns true
+        state.value = VPNState(VPNState.Status.Connected)
+
+        changeProtocolTo(PROTO_IKev2)
+
+        assertTrue("attempted: $requested", requested.isEmpty())
+        assertEquals(VPNState.Status.Connected, state.value.status)
+    }
+
+    @Test
+    fun `a connect the settings rule out is refused before one starts`() {
+        coEvery { controller.refusedByHydra(null, false) } returns true
+
+        connect()
+
+        assertTrue("attempted: $requested", requested.isEmpty())
+    }
 
     @Test
     fun `exhausted retries through the front end with the hydra error and no other protocol`() {

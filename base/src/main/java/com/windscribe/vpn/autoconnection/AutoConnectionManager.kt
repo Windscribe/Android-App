@@ -297,6 +297,13 @@ class AutoConnectionManager(
                 vpnController.get().endSession(ConnectionPolicy.SessionEnd.NoNetwork)
                 return@withContext false
             }
+            if (vpnController.get().refusedByHydra(protocolInformation = null, protocolChosenByUser = false)) {
+                stop()
+                // The dialog needs an Activity, and this runs from the tile and the session refresh
+                // too; the service reports it either way. A no-op while a session is still up.
+                vpnController.get().endSession(ConnectionPolicy.SessionEnd.ConnectRefused)
+                return@withContext false
+            }
             suspendCancellableCoroutine<Boolean> { it ->
                 stop()
                 this@AutoConnectionManager.continuation = it
@@ -843,6 +850,10 @@ class AutoConnectionManager(
                                         if (WindUtilities.isOnline().not()) {
                                             logger.debug("No internet detected. existing.")
                                             giveUpNoNetwork()
+                                        }
+                                        if (vpnController.get().refusedByHydra(protocolInformation, protocolChosenByUser = true)) {
+                                            stop()
+                                            return@launch
                                         }
                                         var connectionResult =
                                             connectionAttempt(

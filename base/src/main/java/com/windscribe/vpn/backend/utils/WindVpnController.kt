@@ -350,6 +350,53 @@ open class WindVpnController
             return profile to protocol
         }
 
+        /**
+         * Refuses a connect a hydra front rules out, before one starts. The profile build refuses
+         * too, but only once a handover has taken the live session the user would keep.
+         *
+         * Decided on `selectedCity`, which [setLocationToConnect] can still move; the build decides
+         * again on the location it uses.
+         *
+         * @param protocolInformation the caller's protocol, or null to let the app pick.
+         * @return true when the user was told and the connect must not be attempted.
+         */
+        open suspend fun refusedByHydra(
+            protocolInformation: ProtocolInformation?,
+            protocolChosenByUser: Boolean,
+        ): Boolean {
+            if (WindUtilities.getSourceTypeBlocking() != CityLocation) {
+                return false
+            }
+            val protocol = protocolPickedByUser(protocolInformation, protocolChosenByUser) ?: return false
+            val city =
+                runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
+                    .onFailure { logger.debug("Could not read the selected location: ${it.message}") }
+                    .getOrNull() ?: return false
+            val route = HydraRoute.decide(loadHydraProfile(), city.id, protocol, protocolChosenByUser = true)
+            if (route !is HydraRoute.NeedsWireGuard) {
+                return false
+            }
+            reportNeedsWireGuard(route, hydraLocationName(city))
+            return true
+        }
+
+        /** The protocol as the user's own pick, or null when the app's — which a front switches to WireGuard. */
+        private fun protocolPickedByUser(
+            protocolInformation: ProtocolInformation?,
+            protocolChosenByUser: Boolean,
+        ): String? =
+            when {
+                // The app's pick, which a network rule can make the user's own.
+                protocolInformation == null -> nextProtocol()?.takeIf { isManualProtocol(it) }?.protocol
+                protocolChosenByUser || isManualProtocol(protocolInformation) -> protocolInformation.protocol
+                else -> null
+            }
+
+        /** What [getProtocolInformationToConnect] would pick, without selecting it. */
+        private fun nextProtocol(): ProtocolInformation? =
+            autoConnectionManager.listOfProtocols.firstOrNull { it.type == ProtocolConnectionStatus.NextUp }
+                ?: autoConnectionManager.listOfProtocols.firstOrNull()
+
         private fun reportNeedsWireGuard(
             route: HydraRoute.NeedsWireGuard,
             locationName: String,

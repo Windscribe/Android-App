@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -205,6 +206,12 @@ class WindVpnControllerHydraTest {
             }
         }
 
+    private fun appPicks(name: String) {
+        val protocols = ThreadSafeList<ProtocolInformation>()
+        protocols.add(protocol(name))
+        every { autoConnectionManager.listOfProtocols } returns protocols
+    }
+
     private fun assertAllThroughTheEntry() {
         assertTrue("fronts: $wireGuardFronts", wireGuardFronts.isNotEmpty())
         assertTrue("fronts: $wireGuardFronts", wireGuardFronts.all { it?.entryEndpoint == "203.0.113.5:51820" })
@@ -313,6 +320,60 @@ class WindVpnControllerHydraTest {
             )
             assertTrue(controller.hydraRouteOf(connectionId) is HydraRoute.NeedsWireGuard)
             assertEquals(listOf(ConnectionPolicy.SessionEnd.ConnectRefused), ends)
+        }
+
+    /** Asked before a connect starts, so a handover never takes a live session for a refusal. */
+    @Test
+    fun `a protocol the front cannot carry is refused before any connect`() =
+        runTest {
+            val controller = controller()
+
+            assertTrue(controller.refusedByHydra(protocol(PROTO_IKev2), protocolChosenByUser = true))
+
+            assertTrue(built.isEmpty())
+            assertTrue(launched.isEmpty())
+            assertTrue(ends.isEmpty())
+            assertEquals(
+                listOf(Triple(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, "Toronto The 6")),
+                errors,
+            )
+        }
+
+    @Test
+    fun `nothing is refused before a connect the front can carry`() =
+        runTest {
+            val controller = controller()
+
+            assertFalse(controller.refusedByHydra(protocol(PROTO_WIRE_GUARD), protocolChosenByUser = true))
+            assertFalse(controller.refusedByHydra(protocol(PROTO_IKev2), protocolChosenByUser = false))
+            assertTrue(errors.isEmpty())
+        }
+
+    /** With no protocol stated the app picks, and only manual mode makes that pick the user's own. */
+    @Test
+    fun `the protocol the app would pick decides when none is stated`() =
+        runTest {
+            val controller = controller()
+            every { preferences.savedProtocol } returns PROTO_IKev2
+            appPicks(PROTO_IKev2)
+
+            assertFalse(controller.refusedByHydra(null, protocolChosenByUser = false))
+            every { preferences.connectionMode } returns CONNECTION_MODE_MANUAL
+            assertTrue(controller.refusedByHydra(null, protocolChosenByUser = false))
+            // A network rule's protocol outranks the saved one, and is the app's pick again.
+            appPicks(PROTO_WIRE_GUARD)
+            assertFalse(controller.refusedByHydra(null, protocolChosenByUser = false))
+
+            assertTrue(errors.size == 1)
+        }
+
+    @Test
+    fun `nothing is refused at a datacenter no front names`() =
+        runTest {
+            every { preferences.hydraProfileJson } returns null
+
+            assertFalse(controller().refusedByHydra(protocol(PROTO_IKev2), protocolChosenByUser = true))
+            assertTrue(errors.isEmpty())
         }
 
     @Test
