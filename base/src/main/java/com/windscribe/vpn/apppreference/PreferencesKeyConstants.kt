@@ -97,6 +97,7 @@ object PreferencesKeyConstants {
     const val PORT_MAP_VERSION = "port_map_version"
     const val SERVER_REVISION = "server_revision"
     const val HAPTIC_FEEDBACK = "haptic_feedback"
+    const val REQUIRE_UNLOCK_FOR_QUICK_ACTIONS = "require_unlock_for_quick_actions"
     const val CUSTOM_FLAG_BACKGROUND = "custom_flag_background"
     const val DISCONNECTED_FLAG_PATH = "disconnected_flag_path"
     const val CONNECTED_FLAG_PATH = "connected_flag_path"

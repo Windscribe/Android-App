@@ -351,6 +351,17 @@ class DataStorePreferenceHelper(
         get() = runBlocking { getBoolean(DataStoreKeys.HAPTIC_FEEDBACK, true) }
         set(value) = setBoolean(DataStoreKeys.HAPTIC_FEEDBACK, value)
 
+    override var requireUnlockForQuickActions: Boolean
+        get() = runBlocking { getBoolean(DataStoreKeys.REQUIRE_UNLOCK_FOR_QUICK_ACTIONS, false) }
+        set(value) = setBoolean(DataStoreKeys.REQUIRE_UNLOCK_FOR_QUICK_ACTIONS, value)
+
+    override val requireUnlockForQuickActionsFlow: Flow<Boolean>
+        get() =
+            dataStore.data
+                .map { preferences ->
+                    preferences[DataStoreKeys.REQUIRE_UNLOCK_FOR_QUICK_ACTIONS] ?: false
+                }.distinctUntilChanged()
+
     // User & Session
     override var userName: String
         get() = runBlocking { getString(DataStoreKeys.USER_NAME, "na") }

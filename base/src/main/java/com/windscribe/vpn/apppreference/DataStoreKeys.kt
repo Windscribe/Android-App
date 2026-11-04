@@ -45,6 +45,7 @@ object DataStoreKeys {
     val USER_LANGUAGE = stringPreferencesKey(PreferencesKeyConstants.USER_LANGUAGE)
     val NOTIFICATION_STAT = booleanPreferencesKey(PreferencesKeyConstants.NOTIFICATION_STAT)
     val HAPTIC_FEEDBACK = booleanPreferencesKey(PreferencesKeyConstants.HAPTIC_FEEDBACK)
+    val REQUIRE_UNLOCK_FOR_QUICK_ACTIONS = booleanPreferencesKey(PreferencesKeyConstants.REQUIRE_UNLOCK_FOR_QUICK_ACTIONS)
     val SHOW_LATENCY_IN_MS = booleanPreferencesKey(PreferencesKeyConstants.SHOW_LATENCY_IN_MS)
 
     // VPN Features

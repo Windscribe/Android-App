@@ -78,6 +78,12 @@ class WindNotificationBuilder
 
         private var lastUpdateTime = System.currentTimeMillis()
         private var trafficStats: String? = null
+
+        /**
+         * Read once per build and held for the rest of it: the getter blocks on DataStore, and
+         * every action would otherwise read it again on every traffic tick.
+         */
+        private var requireUnlock = false
         private val logger = LoggerFactory.getLogger("vpn")
 
         /**
@@ -95,8 +101,10 @@ class WindNotificationBuilder
             val message = getStatusMessage(status, mode, location)
             val stats = if (status == Connected) trafficStats else null
 
+            requireUnlock = preferencesHelper.requireUnlockForQuickActions
             updateNotification(icon, message, stats)
             setActionsFor(status, mode)
+            setLockScreenVisibility()
             return notificationBuilder.build()
         }
 
@@ -245,6 +253,18 @@ class WindNotificationBuilder
             actions.forEach { notificationBuilder.addAction(it) }
         }
 
+        /**
+         * `setAuthenticationRequired` only exists from API 31, and below it the actions are tappable
+         * straight off the lock screen. Hiding the notification there is the only way to hold the
+         * same guarantee on those releases, so it costs the lock-screen status readout.
+         */
+        private fun setLockScreenVisibility() {
+            val gated = requireUnlock && VERSION.SDK_INT < VERSION_CODES.S
+            notificationBuilder.setVisibility(
+                if (gated) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE,
+            )
+        }
+
         private fun action(
             labelRes: Int,
             action: String,
@@ -252,6 +272,8 @@ class WindNotificationBuilder
         ): Action =
             Action
                 .Builder(mipmap.connected, getString(labelRes), servicePendingIntent(action, requestCode))
+                // Honoured from API 31; below that [setLockScreenVisibility] carries the gate.
+                .setAuthenticationRequired(requireUnlock)
                 .build()
 
         /** `VpnService.isLockdownEnabled()` can only be read from the service, so go through it. */
@@ -388,6 +410,7 @@ class WindNotificationBuilder
             observeConnectionState()
             observeTrafficStats()
             observeIconChanges()
+            observeQuickActionGate()
         }
 
         private fun observeConnectionState() {
@@ -448,6 +471,19 @@ class WindNotificationBuilder
                             buildNotification(status),
                         )
                     }
+                }
+            }
+        }
+
+        /** The posted notification keeps the gate it was built with until it is rebuilt. */
+        private fun observeQuickActionGate() {
+            scope.launch {
+                preferencesHelper.requireUnlockForQuickActionsFlow.distinctUntilChanged().collectLatest {
+                    if (!isNotificationActive()) return@collectLatest
+                    notificationManager.notify(
+                        NotificationConstants.SERVICE_NOTIFICATION_ID,
+                        buildNotification(vpnConnectionStateManager.state.value.status),
+                    )
                 }
             }
         }

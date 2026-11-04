@@ -96,6 +96,7 @@ class ConnectionActions(
     val onAutoConnectToggleClicked: () -> Unit = {},
     val onAllowLanToggleClicked: () -> Unit = {},
     val onStartOnBootToggleClicked: () -> Unit = {},
+    val onRequireUnlockToggleClicked: () -> Unit = {},
     val onGPSSpoofingToggleClicked: () -> Unit = {},
     val onDecoyTrafficToggleClicked: () -> Unit = {},
     val onFakeTrafficVolumeSelected: (DropDownStringItem) -> Unit = {},
@@ -120,6 +121,7 @@ data class ConnectionUiState(
     val autoConnect: Boolean = false,
     val allowLan: Boolean = false,
     val startOnBoot: Boolean = false,
+    val requireUnlock: Boolean = false,
     val gpsSpoofing: Boolean = false,
     val decoyTraffic: Boolean = false,
     val trafficMultiplier: String = "",
@@ -148,6 +150,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
     val autoConnect by viewModel.autoConnect.collectAsState()
     val allowLan by viewModel.allowLan.collectAsState()
     val startOnBoot by viewModel.startOnBoot.collectAsState()
+    val requireUnlock by viewModel.requireUnlock.collectAsState()
     val gpsSpoofing by viewModel.gpsSpoofing.collectAsState()
     val decoyTraffic by viewModel.decoyTraffic.collectAsState()
     val trafficMultiplier by viewModel.trafficMultiplier.collectAsState()
@@ -175,6 +178,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
             autoConnect = autoConnect,
             allowLan = allowLan,
             startOnBoot = startOnBoot,
+            requireUnlock = requireUnlock,
             gpsSpoofing = gpsSpoofing,
             decoyTraffic = decoyTraffic,
             trafficMultiplier = trafficMultiplier,
@@ -202,6 +206,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
                 onAutoConnectToggleClicked = viewModel::onAutoConnectToggleClicked,
                 onAllowLanToggleClicked = viewModel::onAllowLanToggleClicked,
                 onStartOnBootToggleClicked = viewModel::onStartOnBootToggleClicked,
+                onRequireUnlockToggleClicked = viewModel::onRequireUnlockToggleClicked,
                 onGPSSpoofingToggleClicked = viewModel::onGPSSpoofingToggleClicked,
                 onDecoyTrafficToggleClicked = viewModel::onDecoyTrafficToggleClicked,
                 onFakeTrafficVolumeSelected = viewModel::onFakeTrafficVolumeSelected,
@@ -294,6 +299,14 @@ fun ConnectionContent(
                     description = R.string.auto_connect_on_boot_description,
                     state.startOnBoot,
                     onSelect = { actions.onStartOnBootToggleClicked() },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchItemView(
+                    title = R.string.require_unlock,
+                    icon = com.windscribe.mobile.R.drawable.ic_require_unlock,
+                    description = R.string.require_unlock_description,
+                    state.requireUnlock,
+                    onSelect = { actions.onRequireUnlockToggleClicked() },
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 SwitchItemView(
