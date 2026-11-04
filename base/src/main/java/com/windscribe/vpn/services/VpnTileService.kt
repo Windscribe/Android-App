@@ -54,7 +54,16 @@ class VpnTileService : TileService() {
     override fun onClick() {
         super.onClick()
         logger.debug("Quick tile icon clicked....")
-        // Gated on the tunnel, not isVPNActive(): with no tunnel to drop, a tap has to connect.
+        if (preferencesHelper.requireUnlockForQuickActions && isSecure && isLocked) {
+            logger.debug("Device is locked; requesting unlock before changing VPN state.")
+            unlockAndRun(::toggle)
+        } else {
+            toggle()
+        }
+    }
+
+    /** Gated on the tunnel, not isVPNActive(): with no tunnel to drop, a tap has to connect. */
+    private fun toggle() {
         if (vpnConnectionStateManager.isTunnelUp()) {
             preferencesHelper.globalUserConnectionPreference = false
             vpnController.disconnectAsync(USER_DISCONNECT)

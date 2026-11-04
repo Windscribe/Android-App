@@ -81,6 +81,10 @@ abstract class ConnectionViewModel : ViewModel() {
 
     abstract fun onStartOnBootToggleClicked()
 
+    abstract val requireUnlock: StateFlow<Boolean>
+
+    abstract fun onRequireUnlockToggleClicked()
+
     abstract val gpsSpoofing: StateFlow<Boolean>
 
     abstract fun onGPSSpoofingToggleClicked()
@@ -168,6 +172,8 @@ class ConnectionViewModelImpl
         override val allowLan: StateFlow<Boolean> = _allowLan
         private val _startOnBoot = MutableStateFlow(preferencesHelper.autoStartOnBoot)
         override val startOnBoot: StateFlow<Boolean> = _startOnBoot
+        private val _requireUnlock = MutableStateFlow(preferencesHelper.requireUnlockForQuickActions)
+        override val requireUnlock: StateFlow<Boolean> = _requireUnlock
         private val _gpsSpoofing = MutableStateFlow(preferencesHelper.isGpsSpoofingOn)
         override val gpsSpoofing: StateFlow<Boolean> = _gpsSpoofing
         private val _decoyTraffic = MutableStateFlow(preferencesHelper.isDecoyTrafficOn)
@@ -408,6 +414,13 @@ class ConnectionViewModelImpl
             viewModelScope.launch {
                 _startOnBoot.emit(!_startOnBoot.value)
                 preferencesHelper.autoStartOnBoot = _startOnBoot.value
+            }
+        }
+
+        override fun onRequireUnlockToggleClicked() {
+            viewModelScope.launch {
+                _requireUnlock.emit(!_requireUnlock.value)
+                preferencesHelper.requireUnlockForQuickActions = _requireUnlock.value
             }
         }
 

@@ -9,6 +9,7 @@ import com.windscribe.vpn.autoconnection.ProtocolConnectionStatus
 import com.windscribe.vpn.decoytraffic.FakeTrafficVolume
 import com.windscribe.vpn.localdatabase.tables.NetworkInfo
 import com.windscribe.vpn.repository.WgLocalParams
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
 import javax.inject.Singleton
@@ -63,6 +64,10 @@ interface PreferencesHelper {
     fun getBackupParameter(): Int
 
     var isHapticFeedbackEnabled: Boolean
+
+    /** Gates the quick-settings tile and the notification actions behind the keyguard. */
+    var requireUnlockForQuickActions: Boolean
+    val requireUnlockForQuickActionsFlow: Flow<Boolean>
     var alcListString: String?
     var autoStartOnBoot: Boolean
     var appLocaleMigrated: Boolean

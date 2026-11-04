@@ -373,6 +373,7 @@
     <string name="allow">Enabled</string>
     <string name="block">Disabled</string>
     <string name="start_on_boot">Start on boot</string>
+    <string name="require_unlock">Require unlock</string>
     <string name="split_routing_content">Choose which apps to exclude or include from Windscribe when connected</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="login_label">If you already have an account</string>
@@ -448,6 +449,7 @@ last chosen location.</string>
     <string name="keep_alive_description">Sends NAT keepalive packets regularly to its peer to keep the NAT session alive, so that the peer can access the device(IKEv2 Only)</string>
     <string name="appearance_description">Light or Dark. Choose a side, and choose wisely.</string>
     <string name="auto_connect_on_boot_description">Automatically connect to the last connected location when the device starts.</string>
+    <string name="require_unlock_description">Require the device to be unlocked before the Quick Settings tile or the notification can change the VPN state.</string>
     <string name="gps_spoofing_description">Spoof your device\'s GPS coordinates.</string>
     <string name="lazy_login_description">Login into Windscribe\'s TV apps or enter the code in this app.</string>
     <string name="get_10gb_data">Get 10GB/ Month of data and gain the ability to reset your password.</string>
