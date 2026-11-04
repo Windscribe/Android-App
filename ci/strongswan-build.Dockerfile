@@ -19,8 +19,8 @@ ENV ANDROID_SDK_ROOT=/opt/android-sdk \
     LANG=en_US.UTF-8 \
     LC_ALL=en_US.UTF-8
 
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+RUN apt-get -o Acquire::Retries=0 update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --no-install-recommends \
         locales build-essential automake bison flex gettext gperf libtool \
         pkg-config swig jq curl zip unzip tar cmake git perl golang-go \
         ninja-build openjdk-17-jdk wget zlib1g-dev ca-certificates \
