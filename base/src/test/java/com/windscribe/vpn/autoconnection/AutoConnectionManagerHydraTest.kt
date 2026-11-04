@@ -130,6 +130,23 @@ class AutoConnectionManagerHydraTest {
         assertEquals(VPNState.Status.Connected, state.value.status)
     }
 
+    /**
+     * The watcher's own connect lands mid-walk and stamps its attempt. The walk was waiting on an
+     * id nothing will publish again, so it has to stand down rather than wait forever.
+     */
+    @Test(timeout = 10_000)
+    fun `a walk superseded by another connect stands down`() {
+        coEvery { controller.connect(any(), any(), any(), any(), any(), any()) } answers {
+            requested += "${thirdArg<ProtocolInformation?>()?.protocol ?: "auto"}@${arg<Int>(3)}"
+            state.value = VPNState(VPNState.Status.Connecting, connectionId = UUID.randomUUID())
+        }
+
+        connect()
+
+        assertEquals(listOf("auto@0"), requested)
+        assertTrue(!manager.isFailoverActive)
+    }
+
     @Test
     fun `a connect the settings rule out is refused before one starts`() {
         coEvery { controller.refusedByHydra(null, false) } returns true

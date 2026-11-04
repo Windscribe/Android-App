@@ -46,6 +46,8 @@ object ConnectionPolicy {
         val isConnectingToConfigured: Boolean = false,
         /** The live connection goes through a hydra front, which carries WireGuard only. */
         val isThroughHydra: Boolean = false,
+        /** Failover is driving a connect of its own, between whose attempts the status is Disconnected. */
+        val isFailoverActive: Boolean = false,
     )
 
     /** Why the app is starting itself, for [shouldConnectOnStart]. */
@@ -194,6 +196,9 @@ object ConnectionPolicy {
             // Strict, not [accountCannotConnect]: a status not yet read is no reason to connect.
             (input.accountStatus == User.AccountStatus.Okay || input.isConnectingToConfigured) &&
             input.status == VPNState.Status.Disconnected &&
+            // Disconnected is also what a walk looks like between attempts, and a connect started
+            // there supersedes the attempt the walk is waiting on.
+            !input.isFailoverActive &&
             input.serviceMode !is ServiceMode.Paused &&
             // The watcher outlives a failure and every attempt re-emits networkInfo, so without
             // this it retries unboundedly. Cleared on a network change.

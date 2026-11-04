@@ -6,6 +6,7 @@ package com.windscribe.vpn.state
 
 import android.content.Context
 import com.windscribe.vpn.apppreference.PreferencesHelper
+import com.windscribe.vpn.autoconnection.AutoConnectionManager
 import com.windscribe.vpn.backend.tunnel.VpnServiceGate
 import com.windscribe.vpn.backend.tunnel.canAccessNetworkName
 import com.windscribe.vpn.localdatabase.LocalDbInterface
@@ -26,6 +27,7 @@ class ConnectionPolicyInputs(
     private val userRepository: Lazy<UserRepository>,
     private val localDbInterface: LocalDbInterface,
     private val serviceGate: VpnServiceGate,
+    private val autoConnectionManager: Lazy<AutoConnectionManager>,
 ) {
     private val logger = LoggerFactory.getLogger("connection-policy")
 
@@ -70,6 +72,7 @@ class ConnectionPolicyInputs(
             isSystemLockdownEnabled = serviceGate.current?.isSystemLockdownEnabled() == true,
             isConnectingToConfigured = preferencesHelper.isConnectingToConfigured,
             isThroughHydra = isThroughHydra,
+            isFailoverActive = autoConnectionManager.get().isFailoverActive,
         )
 
     /** For callers with no emission in hand. An unidentifiable network yields a null `isAutoSecureOn`. */

@@ -883,7 +883,7 @@ open class WindVpnController
             vpnBackendHolder.disconnect(error)
             if (!hadBackend && vpnConnectionStateManager.state.value.status != Disconnected) {
                 logger.debug("No backend was active; publishing the terminal state directly.")
-                vpnConnectionStateManager.setState(VPNState(Disconnected, error = error), true)
+                vpnConnectionStateManager.setState(VPNState(Disconnected, error = error, connectionId = activeConnectionId), true)
                 // The user's reason, not ConnectFailed: a deliberate stop reported as a failure
                 // leaves the policy watching and blocking.
                 val end =

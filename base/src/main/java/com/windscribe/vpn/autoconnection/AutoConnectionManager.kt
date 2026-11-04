@@ -229,9 +229,17 @@ class AutoConnectionManager(
                                     it.status != VPNState.Status.Connecting
                                 }
                             } else {
-                                false
+                                it.status == VPNState.Status.Connecting
                             }
                         }
+                if (vpnState.connectionId != newConnectionId) {
+                    logger.info("A newer connect took over; this walk stands down.")
+                    stop()
+                    return@runBlocking VPNState(
+                        status = VPNState.Status.Disconnected,
+                        error = VPNState.Error(error = VPNState.ErrorType.UserDisconnect),
+                    )
+                }
 
                 // Check if we should retry with different node (only in auto mode)
                 val isAutoMode = preferencesHelper.connectionMode == PreferencesKeyConstants.CONNECTION_MODE_AUTO
@@ -321,9 +329,9 @@ class AutoConnectionManager(
                     logger.debug("user disconnect.")
                     isEnabled = false
                     stop()
-                    // Giving up here too: the last disconnect was a handover, so a TUN is held for a
-                    // reconnect that is not coming.
-                    vpnController.get().endSession(ConnectionPolicy.SessionEnd.UserDisconnect)
+                    if (!vpnConnectionStateManager.get().isTunnelUp()) {
+                        vpnController.get().endSession(ConnectionPolicy.SessionEnd.UserDisconnect)
+                    }
                 }
                 if (WindUtilities.isOnline().not() && isEnabled) {
                     logger.debug("No internet detected. existing.")

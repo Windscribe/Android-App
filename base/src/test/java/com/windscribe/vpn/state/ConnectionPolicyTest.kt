@@ -30,6 +30,7 @@ class ConnectionPolicyTest {
         activeProtocol: Pair<String, String>? = null,
         isSystemLockdownEnabled: Boolean = false,
         isConnectingToConfigured: Boolean = false,
+        isFailoverActive: Boolean = false,
     ) = PolicyInput(
         isAutoSecureOn = isAutoSecureOn,
         isNetworkStoodDown = isNetworkStoodDown,
@@ -47,6 +48,7 @@ class ConnectionPolicyTest {
         activeProtocol = activeProtocol,
         isSystemLockdownEnabled = isSystemLockdownEnabled,
         isConnectingToConfigured = isConnectingToConfigured,
+        isFailoverActive = isFailoverActive,
     )
 
     // --------------------------------------------------------------- shouldConnectOnStart
@@ -445,6 +447,13 @@ class ConnectionPolicyTest {
             ServiceMode.Failed(blocking = false),
             ConnectionPolicy.serviceModeAfterSession(input(autoConnect = false), SessionEnd.ConnectFailed),
         )
+    }
+
+    /** Between a walk's attempts the status is Disconnected; connecting there supersedes it. */
+    @Test
+    fun `does not connect while failover is driving`() {
+        assertFalse(ConnectionPolicy.shouldAutoConnect(input(isFailoverActive = true)))
+        assertTrue(ConnectionPolicy.shouldAutoConnect(input()))
     }
 
     /** Watching is the state we are *supposed* to connect out of. */
