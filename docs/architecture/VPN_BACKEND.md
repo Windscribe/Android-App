@@ -224,6 +224,7 @@ lockdown, where dropping the interface would blackhole the device.
 | `NoNetwork` | `NoNetwork` |
 | `AwaitingSession` | `AwaitingSession` |
 | `ConnectFailed` | `Failed(blocking = shouldBlockOutsideVpn(...))` |
+| `ConnectRefused` | `Failed(blocking = false)` |
 | `UserDisconnect`, `SystemDisconnect` | `Off` if nothing to watch, else `Watching(reason)` |
 
 An account that cannot connect overrides the table for every end the user did not ask for:
@@ -327,9 +328,9 @@ flowchart TB
   R --> RD
 ```
 
-`shouldBlockOutsideVpn(input, end)` is `!userAskedUsToStop && blockingApplies(input)`, where the user
-asking covers exactly `UserDisconnect`, `UserPause` and `UserTurnOff`. Every other ending — including
-`ConnectFailed` and `AwaitingSession` — blocks if `blockingApplies`.
+`shouldBlockOutsideVpn(input, end)` never blocks for `UserDisconnect`, `UserPause` and `UserTurnOff`,
+where the user asked us to stop, nor for `ConnectRefused`, where the fix is a setting. Every other
+ending — including `ConnectFailed` and `AwaitingSession` — blocks if `blockingApplies`.
 
 An account that can no longer connect is deliberately not an exception. Auto-Connect is a kill switch,
 and expiry is not a reason to put held traffic on the wire; `AccountBlocked` names the way out instead,
@@ -451,6 +452,10 @@ A fronted datacenter is reached that way or not at all. Auto and network-rule pr
 WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs WireGuard"). The node
 retry stays on the entry, the protocol walk does not run, `shouldSwitchProtocol` stays off, and a
 final failure says "Can't reach your hydra server". Static IPs and custom configs ignore the profile.
+
+A refusal ends the session as `ConnectRefused`, not `ConnectFailed`: nothing was attempted, so the
+device is not blocked over a protocol pick only the user can change. A connect that did go through the
+front and failed is an ordinary `ConnectFailed` and blocks as any other would.
 
 ### Failing over needs a foreground Activity
 

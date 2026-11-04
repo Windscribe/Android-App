@@ -852,6 +852,16 @@ class ConnectionPolicyTest {
         }
     }
 
+    /** Nothing was attempted, and the way out is a setting rather than a retry. */
+    @Test
+    fun `does not block a connect the settings refused`() {
+        assertFalse(ConnectionPolicy.shouldBlockOutsideVpn(blocking(), SessionEnd.ConnectRefused))
+        assertEquals(
+            ServiceMode.Failed(blocking = false),
+            ConnectionPolicy.serviceModeAfterSession(input(), SessionEnd.ConnectRefused),
+        )
+    }
+
     /** The exclusion has to mean something: "do not secure me here" cannot mean "block me here". */
     @Test
     fun `does not block on a network the user excluded`() {

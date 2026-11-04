@@ -109,6 +109,14 @@ object ConnectionPolicy {
          * party's credentials.
          */
         AuthFailed,
+
+        /**
+         * The settings rule the connect out, so nothing was attempted: the user picked a protocol
+         * the selected location cannot carry.
+         *
+         * Not [ConnectFailed]: the way out is a setting the user changes, not a held TUN.
+         */
+        ConnectRefused,
     }
 
     /**
@@ -255,11 +263,14 @@ object ConnectionPolicy {
         input: PolicyInput,
         end: SessionEnd,
     ): Boolean {
-        val userAskedUsToStop =
+        val neverBlocks =
             end == SessionEnd.UserDisconnect ||
                 end == SessionEnd.UserTurnOff ||
-                end == SessionEnd.UserPause
-        return !userAskedUsToStop && blockingApplies(input)
+                end == SessionEnd.UserPause ||
+                // Not an attempt that failed: the fix is a setting, which a blocked device makes no
+                // easier to reach.
+                end == SessionEnd.ConnectRefused
+        return !neverBlocks && blockingApplies(input)
     }
 
     /** Blocking in force, independent of a session end: a starting connect still needs covering. */
@@ -356,6 +367,8 @@ object ConnectionPolicy {
             SessionEnd.NoNetwork -> ServiceMode.NoNetwork
             SessionEnd.AwaitingSession -> ServiceMode.AwaitingSession
             SessionEnd.AuthFailed -> ServiceMode.AuthFailed
+            // Failed so nothing retries it until the user acts, but never blocking.
+            SessionEnd.ConnectRefused -> ServiceMode.Failed(blocking = false)
             SessionEnd.UserDisconnect, SessionEnd.SystemDisconnect ->
                 when {
                     // Nothing else here outlives Auto-Connect being off.

@@ -546,10 +546,14 @@ class AutoConnectionManager(
      * has no other node, protocol or direct route to fail over to.
      */
     private fun endHydraWalk(route: HydraRoute) {
-        giveUp()
         if (route is HydraRoute.Through) {
+            giveUp()
             vpnController.get().giveUpOnHydra(route)
+            return
         }
+        // Refused rather than failed, so the device is not blocked over the user's protocol pick.
+        stop()
+        vpnController.get().endSession(ConnectionPolicy.SessionEnd.ConnectRefused)
     }
 
     private fun retryUnlessHydra(

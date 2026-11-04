@@ -462,6 +462,7 @@ abstract class VpnBackend(
             // service that can only fail. Stop instead.
             VPNState.ErrorType.UserTurnOff, VPNState.ErrorType.Revoked -> ConnectionPolicy.SessionEnd.UserTurnOff
             VPNState.ErrorType.UserDisconnect -> ConnectionPolicy.SessionEnd.UserDisconnect
+            VPNState.ErrorType.ConnectRefused -> ConnectionPolicy.SessionEnd.ConnectRefused
             in UNEXPLAINED ->
                 when {
                     appContext.autoConnectionManager.isFailoverActive -> ConnectionPolicy.SessionEnd.SystemDisconnect

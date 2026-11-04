@@ -20,6 +20,8 @@ import com.windscribe.vpn.autoconnection.ProtocolConnectionStatus
 import com.windscribe.vpn.autoconnection.ProtocolInformation
 import com.windscribe.vpn.backend.VPNState
 import com.windscribe.vpn.backend.VpnBackendHolder
+import com.windscribe.vpn.backend.tunnel.VpnServiceGate
+import com.windscribe.vpn.backend.tunnel.WindscribeVpnService
 import com.windscribe.vpn.commonutils.ThreadSafeList
 import com.windscribe.vpn.commonutils.WindUtilities
 import com.windscribe.vpn.hydra.HydraFront
@@ -32,6 +34,7 @@ import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.DatacenterAndLocation
 import com.windscribe.vpn.serverlist.entity.Favourite
 import com.windscribe.vpn.serverlist.entity.Server
+import com.windscribe.vpn.state.ConnectionPolicy
 import com.windscribe.vpn.state.VPNConnectionStateManager
 import io.mockk.coEvery
 import io.mockk.every
@@ -68,6 +71,11 @@ class WindVpnControllerHydraTest {
     private lateinit var advanceParameterRepository: AdvanceParameterRepository
     private lateinit var autoConnectionManager: AutoConnectionManager
     private lateinit var localDb: LocalDbInterface
+    private lateinit var service: WindscribeVpnService
+    private lateinit var serviceGate: VpnServiceGate
+
+    /** How each session ended, as reported to the service. */
+    private val ends = mutableListOf<ConnectionPolicy.SessionEnd>()
 
     /** Every profile built, as "protocol host", in order. */
     private val built = mutableListOf<String>()
@@ -92,6 +100,10 @@ class WindVpnControllerHydraTest {
         advanceParameterRepository = mockk(relaxed = true)
         autoConnectionManager = mockk(relaxed = true)
         localDb = mockk(relaxed = true)
+        service = mockk(relaxed = true)
+        serviceGate = mockk(relaxed = true)
+        every { serviceGate.current } returns service
+        every { service.endSession(any(), any(), any()) } answers { ends += firstArg<ConnectionPolicy.SessionEnd>() }
         Windscribe.appContext = mockk(relaxed = true)
         mockkObject(WindUtilities)
         every { WindUtilities.getSourceTypeBlocking() } returns SelectedLocationType.CityLocation
@@ -107,7 +119,9 @@ class WindVpnControllerHydraTest {
         every { preferences.hydraProfileJson } returns profile
         every { preferences.connectionMode } returns CONNECTION_MODE_AUTO
         every { vpnBackendHolder.activeBackend } returns null
-        every { vpnStateManager.state } returns MutableStateFlow(VPNState(VPNState.Status.Disconnected))
+        val state = MutableStateFlow(VPNState(VPNState.Status.Disconnected))
+        every { vpnStateManager.state } returns state
+        every { vpnStateManager.setState(any(), any()) } answers { state.value = firstArg() }
         every { advanceParameterRepository.getForceNode() } returns null
         every { autoConnectionManager.listOfProtocols } returns ThreadSafeList()
         every { localDb.getDatacenterAndLocation(7) } returns
@@ -171,7 +185,7 @@ class WindVpnControllerHydraTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk { every { get() } returns mockk(relaxed = true) },
-            mockk(relaxed = true),
+            serviceGate,
             mockk(relaxed = true),
             HydraProfileRepository(preferences),
         ) {
@@ -298,6 +312,7 @@ class WindVpnControllerHydraTest {
                 errors,
             )
             assertTrue(controller.hydraRouteOf(connectionId) is HydraRoute.NeedsWireGuard)
+            assertEquals(listOf(ConnectionPolicy.SessionEnd.ConnectRefused), ends)
         }
 
     @Test

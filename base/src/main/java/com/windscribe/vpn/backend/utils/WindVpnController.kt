@@ -55,6 +55,7 @@ import com.windscribe.vpn.repository.EmergencyConnectRepository
 import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.repository.WgConfigRepository
+import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.Server
 import com.windscribe.vpn.state.ConnectionPolicy
 import com.windscribe.vpn.state.ConnectionPolicy.Effect
@@ -263,7 +264,7 @@ open class WindVpnController
                 )
             lastHydraRoute = route?.let { connectionId to it }
             if (route is HydraRoute.NeedsWireGuard) {
-                throw HydraNeedsWireGuardException(route, listOfNotNull(city.nodeName, city.nickName).joinToString(" "))
+                throw HydraNeedsWireGuardException(route, hydraLocationName(city))
             }
             val nodes = localDbInterface.getServersByDatacenter(city.id).filter { it.isConnectable }
             if (nodes.isEmpty()) {
@@ -348,6 +349,18 @@ open class WindVpnController
                 }
             return profile to protocol
         }
+
+        private fun reportNeedsWireGuard(
+            route: HydraRoute.NeedsWireGuard,
+            locationName: String,
+        ) {
+            logger.info(
+                "Hydra entry ${route.front.entryEndpoint} fronts $locationName, which needs WireGuard; not connecting with it.",
+            )
+            showHydraError(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, locationName)
+        }
+
+        private fun hydraLocationName(city: Datacenter): String = listOfNotNull(city.nodeName, city.nickName).joinToString(" ")
 
         /** A broken profile is ignored: it must not stop a location connecting as it always has. */
         private fun loadHydraProfile(): HydraProfile? =
@@ -549,20 +562,23 @@ open class WindVpnController
          * reconnect is coming, and the service told, or it lingers on the last published state.
          */
         fun endSession(end: ConnectionPolicy.SessionEnd) {
-            scope.launch {
-                // A failover hold is bounded and released when the orchestrator gives up — but
-                // with blocking on, giving up is exactly when traffic must not be let out, so the
-                // TUN is kept and its watchdog cancelled. Inputs read once, so the publish holds.
-                val input = policyInputs.current()
-                if (ConnectionPolicy.shouldBlockOutsideVpn(input, end)) {
-                    if (tunnelManager.get().holdForBlocking()) {
-                        logger.info("No reconnect is coming; holding the TUN to block traffic.")
-                    }
-                } else if (tunnelManager.get().releaseHeldTunnel()) {
-                    logger.info("Released a held TUN: no reconnect is coming.")
+            scope.launch { settleService(end) }
+        }
+
+        /** [endSession] for a caller already in the teardown's coroutine. */
+        private suspend fun settleService(end: ConnectionPolicy.SessionEnd) {
+            // A failover hold is bounded and released when the orchestrator gives up — but
+            // with blocking on, giving up is exactly when traffic must not be let out, so the
+            // TUN is kept and its watchdog cancelled. Inputs read once, so the publish holds.
+            val input = policyInputs.current()
+            if (ConnectionPolicy.shouldBlockOutsideVpn(input, end)) {
+                if (tunnelManager.get().holdForBlocking()) {
+                    logger.info("No reconnect is coming; holding the TUN to block traffic.")
                 }
-                serviceGate.current?.endSession(end, input)
+            } else if (tunnelManager.get().releaseHeldTunnel()) {
+                logger.info("Released a held TUN: no reconnect is coming.")
             }
+            serviceGate.current?.endSession(end, input)
         }
 
         /**
@@ -696,10 +712,8 @@ open class WindVpnController
                 logger.debug("Connect preparation was cancelled.")
                 throw e
             } catch (e: HydraNeedsWireGuardException) {
-                val entry = e.route.front.entryEndpoint
-                logger.info("Hydra entry $entry fronts ${e.locationName}, which needs WireGuard; not connecting with it.")
-                showHydraError(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, e.locationName)
-                disconnect(error = VPNState.Error(VPNState.ErrorType.GenericError, "Hydra needs WireGuard."))
+                reportNeedsWireGuard(e.route, e.locationName)
+                disconnect(error = VPNState.Error(VPNState.ErrorType.ConnectRefused, "Hydra needs WireGuard."))
             } catch (e: Exception) {
                 if (e is InvalidVPNConfigException) {
                     handleVPNError(e.error, connectionId, selectedProtocol)
@@ -812,9 +826,12 @@ open class WindVpnController
                         VPNState.ErrorType.Revoked,
                         -> ConnectionPolicy.SessionEnd.UserTurnOff
                         VPNState.ErrorType.UserDisconnect -> ConnectionPolicy.SessionEnd.UserDisconnect
+                        VPNState.ErrorType.ConnectRefused -> ConnectionPolicy.SessionEnd.ConnectRefused
                         else -> ConnectionPolicy.SessionEnd.ConnectFailed
                     }
-                serviceGate.current?.endSession(end, policyInputs.current())
+                // Not serviceGate directly: an end that does not block has to give back the TUN
+                // the profile build ran under.
+                settleService(end)
             }
 
             // endSession() publishes what the service settles into; this covers only the reconnect
