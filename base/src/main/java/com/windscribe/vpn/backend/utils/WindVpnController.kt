@@ -402,7 +402,7 @@ open class WindVpnController
             locationName: String,
         ) {
             logger.info(
-                "Hydra entry ${route.front.entryEndpoint} fronts $locationName, which needs WireGuard; not connecting with it.",
+                "Hydra entry ${route.front.redactedEntryEndpoint} fronts $locationName, which needs WireGuard; not connecting with it.",
             )
             showHydraError(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, locationName)
         }
@@ -430,9 +430,29 @@ open class WindVpnController
 
         /** Reports a connect that went [route] and failed, once nothing will retry it. */
         fun giveUpOnHydra(route: HydraRoute.Through) {
-            val entry = route.front.entryEndpoint
-            logger.info("Hydra entry $entry for ${route.front.datacenter} failed; not connecting without it")
-            showHydraError(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, entry)
+            logger.info("Hydra entry ${route.front.redactedEntryEndpoint} for ${route.front.datacenter} failed; not connecting without it")
+            showHydraError(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, route.front.entryEndpoint)
+        }
+
+        /**
+         * Reconnects when an import or Remove changes the front of the connected location, so the live
+         * tunnel moves onto it or off it now rather than at the next connect.
+         */
+        suspend fun onHydraProfileChanged(
+            old: HydraProfile?,
+            new: HydraProfile?,
+        ) {
+            if (vpnConnectionStateManager.state.value.status != VPNState.Status.Connected ||
+                WindUtilities.getSourceTypeBlocking() != CityLocation
+            ) {
+                return
+            }
+            val city =
+                runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
+                    .getOrNull() ?: return
+            if (old?.frontFor(city.id) == new?.frontFor(city.id)) return
+            logger.info("The hydra profile changed the route to ${hydraLocationName(city)}; reconnecting.")
+            autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh)
         }
 
         /** A connect ended with nothing behind it to retry. */

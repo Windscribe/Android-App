@@ -5,6 +5,7 @@
 package com.windscribe.vpn.repository
 
 import com.windscribe.vpn.apppreference.PreferencesHelper
+import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.hydra.HydraProfileException
 import io.mockk.every
 import io.mockk.mockk
@@ -41,31 +42,28 @@ class HydraProfileRepositoryTest {
     }
 
     @Test
-    fun `the saved profile is validated again on load`() {
+    fun `the saved profile loads`() {
         every { preferences.hydraProfileJson } returns valid
 
         assertEquals("203.0.113.5:443", repository.load()?.frontFor(12)?.entryEndpoint)
     }
 
     @Test
-    fun `a saved profile that no longer validates is dropped`() {
-        every { preferences.hydraProfileJson } returns valid.replace("\"fronts\"", "\"PrivateKey\":\"x\",\"fronts\"")
+    fun `a saved profile is not validated again, so todays stricter rules keep it`() {
+        val stored = valid.replace("\"version\":2", "\"version\":3")
+        every { preferences.hydraProfileJson } returns stored
+        assertThrows(HydraProfileException::class.java) { HydraProfile.parse(stored) }
 
-        assertNull(repository.load())
-        verify { preferences.hydraProfileJson = null }
+        assertEquals("my-server", repository.load()?.hydraId)
+        verify(exactly = 0) { preferences.hydraProfileJson = any() }
     }
 
     @Test
-    fun `a saved version 1 profile is dropped`() {
-        every { preferences.hydraProfileJson } returns
-            """
-            {"version":1,"kind":"windscribe.hydra.profile","fronts":[{
-              "exit_hostname":"ca-056.example","exit_ip":"198.51.100.10","exit_port":443,
-              "entry_ip":"203.0.113.5","entry_port":443}]}
-            """.trimIndent()
+    fun `a saved profile that cannot be read is kept, not deleted`() {
+        every { preferences.hydraProfileJson } returns "not json"
 
         assertNull(repository.load())
-        verify { preferences.hydraProfileJson = null }
+        verify(exactly = 0) { preferences.hydraProfileJson = any() }
     }
 
     @Test

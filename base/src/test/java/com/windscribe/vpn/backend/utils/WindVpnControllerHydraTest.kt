@@ -25,6 +25,7 @@ import com.windscribe.vpn.backend.tunnel.WindscribeVpnService
 import com.windscribe.vpn.commonutils.ThreadSafeList
 import com.windscribe.vpn.commonutils.WindUtilities
 import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.hydra.HydraRoute
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
@@ -37,6 +38,7 @@ import com.windscribe.vpn.serverlist.entity.Server
 import com.windscribe.vpn.state.ConnectionPolicy
 import com.windscribe.vpn.state.VPNConnectionStateManager
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -431,4 +433,47 @@ class WindVpnControllerHydraTest {
             assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
             assertNull(wireGuardFronts.single())
         }
+
+    @Test
+    fun `an import that fronts the connected location reconnects through failover`() =
+        runTest {
+            vpnStateManager.state.let { (it as MutableStateFlow).value = VPNState(VPNState.Status.Connected) }
+            val front = HydraProfile.parse(profile)
+
+            controller().onHydraProfileChanged(null, front)
+
+            coVerify(exactly = 1) { autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh) }
+        }
+
+    @Test
+    fun `removing the profile while connected through the front reconnects`() =
+        runTest {
+            vpnStateManager.state.let { (it as MutableStateFlow).value = VPNState(VPNState.Status.Connected) }
+
+            controller().onHydraProfileChanged(HydraProfile.parse(profile), null)
+
+            coVerify(exactly = 1) { autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh) }
+        }
+
+    @Test
+    fun `a profile change that leaves the connected location alone, or a disconnected app, does not reconnect`() =
+        runTest {
+            val other = HydraProfile.parse(profile.replace("\"datacenter_id\":7", "\"datacenter_id\":14"))
+            val controller = controller()
+
+            controller.onHydraProfileChanged(null, HydraProfile.parse(profile))
+            vpnStateManager.state.let { (it as MutableStateFlow).value = VPNState(VPNState.Status.Connected) }
+            controller.onHydraProfileChanged(null, other)
+            controller.onHydraProfileChanged(HydraProfile.parse(profile), HydraProfile.parse(profile))
+
+            coVerify(exactly = 0) { autoConnectionManager.connectInForeground(any()) }
+        }
+
+    @Test
+    fun `the hydra entry is logged redacted and shown in full`() {
+        val front = HydraProfile.parse(profile).frontFor(7)!!
+
+        assertEquals("203.0.113.***:51820", front.redactedEntryEndpoint)
+        assertEquals("203.0.113.5:51820", front.entryEndpoint)
+    }
 }

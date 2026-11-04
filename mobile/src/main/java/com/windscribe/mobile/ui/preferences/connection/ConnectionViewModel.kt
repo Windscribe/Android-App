@@ -640,8 +640,11 @@ class ConnectionViewModelImpl
                     val raw =
                         appContext.contentResolver.openInputStream(uri)?.use { HydraProfile.readText(it) }
                             ?: throw IOException("no content at $uri")
-                    showHydraProfile(hydraProfileRepository.import(raw))
+                    val previous = _hydraProfile.value
+                    val imported = hydraProfileRepository.import(raw)
+                    showHydraProfile(imported)
                     _hydraImportError.value = null
+                    vpnController.onHydraProfileChanged(previous, imported)
                 } catch (e: HydraProfileException) {
                     logger.info("Hydra profile refused: ${e.message}")
                     _hydraImportError.value = e.message
@@ -657,9 +660,11 @@ class ConnectionViewModelImpl
 
         override fun onHydraProfileRemoved() {
             viewModelScope.launch(Dispatchers.IO) {
+                val previous = _hydraProfile.value
                 hydraProfileRepository.remove()
                 showHydraProfile(null)
                 _hydraImportError.value = null
+                vpnController.onHydraProfileChanged(previous, null)
             }
         }
 

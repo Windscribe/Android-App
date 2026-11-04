@@ -40,6 +40,13 @@ data class HydraProfile(
         fun parse(raw: String): HydraProfile = HydraProfileParser.parse(raw)
 
         /**
+         * A profile saved at import, read without judging it again, so a later, stricter app keeps it.
+         *
+         * @throws HydraProfileException when it cannot be read at all.
+         */
+        fun stored(raw: String): HydraProfile = HydraProfileParser.read(raw)
+
+        /**
          * A profile file's text, read no further than [MAX_BYTES].
          *
          * @throws HydraProfileException when the file is larger or not UTF-8.
@@ -86,6 +93,10 @@ data class HydraFront(
     val entryEndpoint: String
         get() = "$entryIp:$entryPort"
 
+    /** [entryEndpoint] for logs. The entry is often also the user's own egress address. */
+    val redactedEntryEndpoint: String
+        get() = "${entryIp.substringBeforeLast('.')}.***:$entryPort"
+
     /** [datacenterId] is this front's datacenter. A location with no datacenter has id 0, which none has. */
     fun fronts(datacenterId: Int): Boolean = datacenterId == this.datacenterId
 }
@@ -123,6 +134,15 @@ private object HydraProfileParser {
             }
         validate(profile)
         return profile.profile
+    }
+
+    fun read(raw: String): HydraProfile {
+        val reader = JsonReader(StringReader(raw)).apply { strictness = Strictness.STRICT }
+        return try {
+            readProfile(reader).profile
+        } catch (_: IOException) {
+            fail("not valid JSON")
+        }
     }
 
     /** hydra's own order: a version 1 profile gets this message before its fields are judged. */

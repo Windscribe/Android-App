@@ -614,7 +614,7 @@ class VPNProfileCreator
                     val anInterface = createWireGuardInterface(remoteParamsResponse.data)
                     builder.setInterface(anInterface)
                     if (hydraFront != null) {
-                        logger.info("Selected hydra entry ${hydraFront.entryEndpoint} for ${hydraFront.datacenter}")
+                        logger.info("Selected hydra entry ${hydraFront.redactedEntryEndpoint} for ${hydraFront.datacenter}")
                     }
                     val peer =
                         createWireGuardPeer(

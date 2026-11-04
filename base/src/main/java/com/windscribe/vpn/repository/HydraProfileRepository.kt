@@ -23,14 +23,13 @@ class HydraProfileRepository
     ) {
         private val logger = LoggerFactory.getLogger("vpn")
 
-        /** The saved profile, validated again. One that no longer validates is dropped. */
+        /** The saved profile. It was validated at import and is not judged again. */
         fun load(): HydraProfile? {
             val raw = preferencesHelper.hydraProfileJson ?: return null
             return try {
-                HydraProfile.parse(raw)
+                HydraProfile.stored(raw)
             } catch (e: HydraProfileException) {
-                logger.warn("Dropped the saved hydra profile, which no longer validates: ${e.message}")
-                preferencesHelper.hydraProfileJson = null
+                logger.warn("The saved hydra profile can't be read: ${e.message}")
                 null
             }
         }
