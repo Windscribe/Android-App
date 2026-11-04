@@ -578,8 +578,9 @@ class VPNProfileCreator
         }
 
         /**
-         * A wg-quick rendering with the key-bearing lines dropped. The debug log is uploadable and
-         * shareable, so nothing that reaches it may contain PrivateKey/PreSharedKey/PublicKey.
+         * A wg-quick rendering with the key-bearing lines dropped and the peer's address hidden. The
+         * debug log is uploadable and shareable, so nothing that reaches it may contain
+         * PrivateKey/PreSharedKey/PublicKey, nor the address a hydra front answers on.
          */
         private fun String.withoutWgSecrets(): String =
             lineSequence()
@@ -588,7 +589,10 @@ class VPNProfileCreator
                     line.startsWith("PrivateKey") ||
                         line.startsWith("PreSharedKey") ||
                         line.startsWith("PublicKey")
-                }.joinToString(" ") { it.trim() }
+                }.joinToString(" ") {
+                    val line = it.trim()
+                    if (line.startsWith("Endpoint")) line.withoutEndpointHost() else line
+                }
 
         /**
          * @param hydraFront the front for this node's datacenter. Its entry replaces the peer endpoint;
@@ -1080,3 +1084,16 @@ class VPNProfileCreator
             saveProfile(vpnProfile)
         }
     }
+
+/**
+ * An `Endpoint` line with the host's last octet hidden, as [HydraFront.redactedEntryEndpoint] hides
+ * it wherever the entry is named. Anything that is not a dotted quad loses its host entirely: the
+ * point is what the address identifies, not its shape.
+ */
+internal fun String.withoutEndpointHost(): String {
+    val value = substringAfter('=').trim()
+    val port = value.substringAfterLast(':', "")
+    val host = value.removeSuffix(":$port")
+    val redacted = if (host.count { it == '.' } == 3) "${host.substringBeforeLast('.')}.***" else "***"
+    return if (port.isEmpty()) "Endpoint = $redacted" else "Endpoint = $redacted:$port"
+}
