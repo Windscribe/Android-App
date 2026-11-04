@@ -684,6 +684,7 @@ open class BaseApplicationModule {
         userRepository: Lazy<UserRepository>,
         localDbInterface: LocalDbInterface,
         serviceGate: VpnServiceGate,
+        autoConnectionManager: Lazy<AutoConnectionManager>,
     ): ConnectionPolicyInputs =
         ConnectionPolicyInputs(
             Windscribe.appContext,
@@ -693,6 +694,7 @@ open class BaseApplicationModule {
             userRepository,
             localDbInterface,
             serviceGate,
+            autoConnectionManager,
         )
 
     @Provides

@@ -8,9 +8,11 @@ import android.app.ActivityManager
 import android.content.Context.ACTIVITY_SERVICE
 import android.content.Intent
 import android.net.VpnService
+import androidx.annotation.StringRes
 import com.windscribe.common.tunnel.TunnelManager
 import com.windscribe.vpn.R
 import com.windscribe.vpn.Windscribe.Companion.appContext
+import com.windscribe.vpn.alert.showErrorDialog
 import com.windscribe.vpn.alert.showRetryDialog
 import com.windscribe.vpn.apppreference.PreferencesHelper
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants
@@ -44,12 +46,16 @@ import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_WG_UNABLE_TO_GENERAT
 import com.windscribe.vpn.constants.NetworkErrorCodes.EXPIRED_OR_BANNED_ACCOUNT
 import com.windscribe.vpn.exceptions.InvalidVPNConfigException
 import com.windscribe.vpn.exceptions.WindScribeException
+import com.windscribe.vpn.hydra.HydraProfile
+import com.windscribe.vpn.hydra.HydraRoute
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.CallResult
 import com.windscribe.vpn.repository.EmergencyConnectRepository
+import com.windscribe.vpn.repository.HydraProfileRepository
 import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.repository.WgConfigRepository
+import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.Server
 import com.windscribe.vpn.state.ConnectionPolicy
 import com.windscribe.vpn.state.ConnectionPolicy.Effect
@@ -102,6 +108,11 @@ val SYSTEM_DISCONNECT: VPNState.Error? = null
 /** Signing out. Terminal: no account is left to lift a blocking hold. */
 val SIGNED_OUT = VPNState.Error(error = VPNState.ErrorType.UserTurnOff)
 
+private class HydraNeedsWireGuardException(
+    val route: HydraRoute.NeedsWireGuard,
+    val locationName: String,
+) : Exception("$locationName needs WireGuard through hydra.")
+
 @Singleton
 open class WindVpnController
     @Inject
@@ -122,13 +133,16 @@ open class WindVpnController
         private val tunnelManager: Lazy<TunnelManager>,
         private val serviceGate: VpnServiceGate,
         private val policyInputs: ConnectionPolicyInputs,
+        private val hydraProfileRepository: HydraProfileRepository,
     ) {
         private val logger = LoggerFactory.getLogger("vpn")
 
         private suspend fun createVPNProfile(
             protocolInformation: ProtocolInformation,
-            attempt: Int = 0,
-            hostname: String? = null,
+            attempt: Int,
+            hostname: String?,
+            connectionId: UUID,
+            protocolChosenByUser: Boolean,
         ): Pair<String, ProtocolInformation> =
             when (WindUtilities.getSourceTypeBlocking()) {
                 CityLocation -> {
@@ -137,7 +151,9 @@ open class WindVpnController
                         protocolInformation,
                         attempt,
                         hostname,
-                    ) to protocolInformation
+                        connectionId,
+                        protocolChosenByUser,
+                    )
                 }
 
                 StaticIp -> {
@@ -220,20 +236,47 @@ open class WindVpnController
             }
         }
 
+        /** The hydra route of the latest connect to a server list location, by its connection id. */
+        @Volatile
+        private var lastHydraRoute: Pair<UUID, HydraRoute>? = null
+
+        /** How [connectionId] went to its location: through a hydra front, refused, or null for neither. */
+        fun hydraRouteOf(connectionId: UUID?): HydraRoute? = lastHydraRoute?.takeIf { it.first == connectionId }?.second
+
         private suspend fun createVpnProfileFromCity(
             selectedCity: Int,
             config: ProtocolInformation,
-            attempt: Int = 0,
+            attempt: Int,
             hostname: String?,
-        ): String {
+            connectionId: UUID,
+            protocolChosenByUser: Boolean,
+        ): Pair<String, ProtocolInformation> {
             val cityAndRegion =
                 localDbInterface.getDatacenterAndLocation(selectedCity)
                     ?: throw Exception("City not found in database: $selectedCity")
             val city = cityAndRegion.datacenter
+            val route =
+                HydraRoute.decide(
+                    loadHydraProfile(),
+                    city.id,
+                    config.protocol,
+                    protocolChosenByUser || isManualProtocol(config),
+                )
+            lastHydraRoute = route?.let { connectionId to it }
+            if (route is HydraRoute.NeedsWireGuard) {
+                throw HydraNeedsWireGuardException(route, hydraLocationName(city))
+            }
             val nodes = localDbInterface.getServersByDatacenter(city.id).filter { it.isConnectable }
             if (nodes.isEmpty()) {
                 throw Exception("No eligible node in datacenter: ${city.id}")
             }
+            val protocol =
+                if (route != null && config.protocol != PROTO_WIRE_GUARD) {
+                    logger.info("${route.front.datacenter} is behind hydra; WireGuard instead of $config.")
+                    wireGuardProtocol().also { autoConnectionManager.setSelectedProtocol(it) }
+                } else {
+                    config
+                }
             val pinnedIp =
                 localDbInterface
                     .getFavouritesAsync()
@@ -270,7 +313,6 @@ open class WindVpnController
             val udpIp = selectedNode.ip2
             val tcpIp = selectedNode.ip2
             val stealthIp = selectedNode.ip3
-            val hostname = selectedNode.hostname
             val publicKey = city.pubKey
             val location =
                 LastSelectedLocation(
@@ -287,37 +329,146 @@ open class WindVpnController
                     udpIp,
                     tcpIp,
                     stealthIp,
-                    hostname,
+                    selectedNode.hostname,
                     publicKey ?: "",
                     city.ovpnX509 ?: "",
                     selectedNode.ipv6 == 1,
                     selectedNode.id,
                 )
-            when (config.protocol) {
-                PROTO_IKev2 -> {
-                    return vpnProfileCreator.createIkEV2Profile(
-                        location,
-                        vpnParameters,
-                        config,
-                    )
+            val profile =
+                when (protocol.protocol) {
+                    PROTO_IKev2 -> vpnProfileCreator.createIkEV2Profile(location, vpnParameters, protocol)
+                    PROTO_WIRE_GUARD ->
+                        vpnProfileCreator.createVpnProfileFromWireGuardProfile(
+                            location,
+                            vpnParameters,
+                            protocol,
+                            (route as? HydraRoute.Through)?.front,
+                        )
+                    else -> vpnProfileCreator.createOpenVpnProfile(location, vpnParameters, protocol)
                 }
+            return profile to protocol
+        }
 
-                PROTO_WIRE_GUARD -> {
-                    return vpnProfileCreator.createVpnProfileFromWireGuardProfile(
-                        location,
-                        vpnParameters,
-                        config,
-                    )
-                }
-
-                else -> {
-                    return vpnProfileCreator.createOpenVpnProfile(
-                        location,
-                        vpnParameters,
-                        config,
-                    )
-                }
+        /**
+         * Refuses a connect a hydra front rules out, before one starts. The profile build refuses
+         * too, but only once a handover has taken the live session the user would keep.
+         *
+         * Decided on `selectedCity`, which [setLocationToConnect] can still move; the build decides
+         * again on the location it uses.
+         *
+         * @param protocolInformation the caller's protocol, or null to let the app pick.
+         * @return true when the user was told and the connect must not be attempted.
+         */
+        open suspend fun refusedByHydra(
+            protocolInformation: ProtocolInformation?,
+            protocolChosenByUser: Boolean,
+        ): Boolean {
+            if (WindUtilities.getSourceTypeBlocking() != CityLocation) {
+                return false
             }
+            val protocol = protocolPickedByUser(protocolInformation, protocolChosenByUser) ?: return false
+            val city =
+                runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
+                    .onFailure { logger.debug("Could not read the selected location: ${it.message}") }
+                    .getOrNull() ?: return false
+            val route = HydraRoute.decide(loadHydraProfile(), city.id, protocol, protocolChosenByUser = true)
+            if (route !is HydraRoute.NeedsWireGuard) {
+                return false
+            }
+            reportNeedsWireGuard(route, hydraLocationName(city))
+            return true
+        }
+
+        /** The protocol as the user's own pick, or null when the app's — which a front switches to WireGuard. */
+        private fun protocolPickedByUser(
+            protocolInformation: ProtocolInformation?,
+            protocolChosenByUser: Boolean,
+        ): String? =
+            when {
+                // The app's pick, which a network rule can make the user's own.
+                protocolInformation == null -> nextProtocol()?.takeIf { isManualProtocol(it) }?.protocol
+                protocolChosenByUser || isManualProtocol(protocolInformation) -> protocolInformation.protocol
+                else -> null
+            }
+
+        /** What [getProtocolInformationToConnect] would pick, without selecting it. */
+        private fun nextProtocol(): ProtocolInformation? =
+            autoConnectionManager.listOfProtocols.firstOrNull { it.type == ProtocolConnectionStatus.NextUp }
+                ?: autoConnectionManager.listOfProtocols.firstOrNull()
+
+        private fun reportNeedsWireGuard(
+            route: HydraRoute.NeedsWireGuard,
+            locationName: String,
+        ) {
+            logger.info(
+                "Hydra entry ${route.front.redactedEntryEndpoint} fronts $locationName, which needs WireGuard; not connecting with it.",
+            )
+            showHydraError(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, locationName)
+        }
+
+        private fun hydraLocationName(city: Datacenter): String = listOfNotNull(city.nodeName, city.nickName).joinToString(" ")
+
+        /** A broken profile is ignored: it must not stop a location connecting as it always has. */
+        private fun loadHydraProfile(): HydraProfile? =
+            runCatching { hydraProfileRepository.load() }
+                .onFailure { logger.warn("Ignoring the hydra profile: {}", it.message) }
+                .getOrNull()
+
+        private fun isManualProtocol(config: ProtocolInformation): Boolean =
+            preferencesHelper.connectionMode == PreferencesKeyConstants.CONNECTION_MODE_MANUAL &&
+                config.protocol == preferencesHelper.savedProtocol
+
+        private fun wireGuardProtocol(): ProtocolInformation =
+            autoConnectionManager.listOfProtocols.firstOrNull { it.protocol == PROTO_WIRE_GUARD }
+                ?: ProtocolInformation(
+                    PROTO_WIRE_GUARD,
+                    preferencesHelper.wireGuardPort,
+                    "WireGuard",
+                    ProtocolConnectionStatus.Disconnected,
+                )
+
+        /** Reports a connect that went [route] and failed, once nothing will retry it. */
+        fun giveUpOnHydra(route: HydraRoute.Through) {
+            logger.info("Hydra entry ${route.front.redactedEntryEndpoint} for ${route.front.datacenter} failed; not connecting without it")
+            showHydraError(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, route.front.entryEndpoint)
+        }
+
+        /**
+         * Reconnects when an import or Remove changes the front of the connected location, so the live
+         * tunnel moves onto it or off it now rather than at the next connect.
+         */
+        suspend fun onHydraProfileChanged(
+            old: HydraProfile?,
+            new: HydraProfile?,
+        ) {
+            if (vpnConnectionStateManager.state.value.status != VPNState.Status.Connected ||
+                WindUtilities.getSourceTypeBlocking() != CityLocation
+            ) {
+                return
+            }
+            val city =
+                runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
+                    .getOrNull() ?: return
+            if (old?.frontFor(city.id) == new?.frontFor(city.id)) return
+            logger.info("The hydra profile changed the route to ${hydraLocationName(city)}; reconnecting.")
+            autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh)
+        }
+
+        /** A connect ended with nothing behind it to retry. */
+        fun onConnectFailed(connectionId: UUID?) {
+            (hydraRouteOf(connectionId) as? HydraRoute.Through)?.let { giveUpOnHydra(it) }
+        }
+
+        protected open fun showHydraError(
+            @StringRes title: Int,
+            @StringRes message: Int,
+            argument: String,
+        ) {
+            showErrorDialog(
+                message = appContext.localized.getString(message, argument),
+                title = appContext.localized.getString(title),
+            )
         }
 
         private suspend fun createVpnProfileFromStaticIp(
@@ -478,20 +629,23 @@ open class WindVpnController
          * reconnect is coming, and the service told, or it lingers on the last published state.
          */
         fun endSession(end: ConnectionPolicy.SessionEnd) {
-            scope.launch {
-                // A failover hold is bounded and released when the orchestrator gives up — but
-                // with blocking on, giving up is exactly when traffic must not be let out, so the
-                // TUN is kept and its watchdog cancelled. Inputs read once, so the publish holds.
-                val input = policyInputs.current()
-                if (ConnectionPolicy.shouldBlockOutsideVpn(input, end)) {
-                    if (tunnelManager.get().holdForBlocking()) {
-                        logger.info("No reconnect is coming; holding the TUN to block traffic.")
-                    }
-                } else if (tunnelManager.get().releaseHeldTunnel()) {
-                    logger.info("Released a held TUN: no reconnect is coming.")
+            scope.launch { settleService(end) }
+        }
+
+        /** [endSession] for a caller already in the teardown's coroutine. */
+        private suspend fun settleService(end: ConnectionPolicy.SessionEnd) {
+            // A failover hold is bounded and released when the orchestrator gives up — but
+            // with blocking on, giving up is exactly when traffic must not be let out, so the
+            // TUN is kept and its watchdog cancelled. Inputs read once, so the publish holds.
+            val input = policyInputs.current()
+            if (ConnectionPolicy.shouldBlockOutsideVpn(input, end)) {
+                if (tunnelManager.get().holdForBlocking()) {
+                    logger.info("No reconnect is coming; holding the TUN to block traffic.")
                 }
-                serviceGate.current?.endSession(end, input)
+            } else if (tunnelManager.get().releaseHeldTunnel()) {
+                logger.info("Released a held TUN: no reconnect is coming.")
             }
+            serviceGate.current?.endSession(end, input)
         }
 
         /**
@@ -513,6 +667,8 @@ open class WindVpnController
 
         /**
          * Connects or reconnect to the VPN
+         *
+         * @param protocolChosenByUser [protocolInformation] is the user's own pick, not failover's.
          */
         open suspend fun connect(
             source: ConnectSource,
@@ -520,6 +676,7 @@ open class WindVpnController
             protocolInformation: ProtocolInformation? = null,
             attempt: Int = 0,
             hostname: String? = null,
+            protocolChosenByUser: Boolean = false,
         ) {
             if (isLicenceSuspended) {
                 logger.debug("Licence is suspended. Not connecting.")
@@ -540,6 +697,7 @@ open class WindVpnController
                         protocolInformation,
                         attempt,
                         hostname,
+                        protocolChosenByUser,
                     )
                 }
 
@@ -551,6 +709,7 @@ open class WindVpnController
                         protocolInformation,
                         attempt,
                         hostname,
+                        protocolChosenByUser,
                     )
                 }
             }
@@ -562,6 +721,7 @@ open class WindVpnController
             selectedProtocol: ProtocolInformation? = null,
             attempt: Int = 0,
             hostname: String? = null,
+            protocolChosenByUser: Boolean = false,
         ) {
             try {
                 ConnectionLogContext.set(connectionId)
@@ -599,7 +759,7 @@ open class WindVpnController
                 // backend.connect(), leaving the API round trips that build the profile untimed.
                 val (profileToConnect, profileProtocol) =
                     withTimeout(PROFILE_TIMEOUT_MS) {
-                        createVPNProfile(protocolInformation, attempt, hostname)
+                        createVPNProfile(protocolInformation, attempt, hostname, connectionId, protocolChosenByUser)
                     }
                 logger.info("Location: $profileToConnect")
                 launchVPNService(profileProtocol, connectionId)
@@ -618,6 +778,9 @@ open class WindVpnController
                 // Disconnecting again would re-enter the teardown waiting on this coroutine.
                 logger.debug("Connect preparation was cancelled.")
                 throw e
+            } catch (e: HydraNeedsWireGuardException) {
+                reportNeedsWireGuard(e.route, e.locationName)
+                disconnect(error = VPNState.Error(VPNState.ErrorType.ConnectRefused, "Hydra needs WireGuard."))
             } catch (e: Exception) {
                 if (e is InvalidVPNConfigException) {
                     handleVPNError(e.error, connectionId, selectedProtocol)
@@ -720,7 +883,7 @@ open class WindVpnController
             vpnBackendHolder.disconnect(error)
             if (!hadBackend && vpnConnectionStateManager.state.value.status != Disconnected) {
                 logger.debug("No backend was active; publishing the terminal state directly.")
-                vpnConnectionStateManager.setState(VPNState(Disconnected, error = error), true)
+                vpnConnectionStateManager.setState(VPNState(Disconnected, error = error, connectionId = activeConnectionId), true)
                 // The user's reason, not ConnectFailed: a deliberate stop reported as a failure
                 // leaves the policy watching and blocking.
                 val end =
@@ -730,9 +893,12 @@ open class WindVpnController
                         VPNState.ErrorType.Revoked,
                         -> ConnectionPolicy.SessionEnd.UserTurnOff
                         VPNState.ErrorType.UserDisconnect -> ConnectionPolicy.SessionEnd.UserDisconnect
+                        VPNState.ErrorType.ConnectRefused -> ConnectionPolicy.SessionEnd.ConnectRefused
                         else -> ConnectionPolicy.SessionEnd.ConnectFailed
                     }
-                serviceGate.current?.endSession(end, policyInputs.current())
+                // Not serviceGate directly: an end that does not block has to give back the TUN
+                // the profile build ran under.
+                settleService(end)
             }
 
             // endSession() publishes what the service settles into; this covers only the reconnect

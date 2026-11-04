@@ -166,6 +166,7 @@ object DataStoreKeys {
     // Advanced Parameters
     val ADVANCE_PARAM_TEXT = stringPreferencesKey(PreferencesKeyConstants.ADVANCE_PARAM_TEXT)
     val WS_NET_SETTINGS = stringPreferencesKey(PreferencesKeyConstants.WS_NET_SETTINGS)
+    val HYDRA_PROFILE = stringPreferencesKey(PreferencesKeyConstants.HYDRA_PROFILE)
     val AUTO_CONNECT = booleanPreferencesKey(PreferencesKeyConstants.AUTO_CONNECT)
     val SUGGESTED_PROTOCOL = stringPreferencesKey(PreferencesKeyConstants.SUGGESTED_PROTOCOL)
     val SUGGESTED_PORT = stringPreferencesKey(PreferencesKeyConstants.SUGGESTED_PORT)

@@ -36,6 +36,7 @@ class VPNState(
         AuthenticationError,
         WireguardAuthenticationError,
         GenericError,
+        ConnectRefused,
         TimeoutError,
         WireguardApiError,
         ConnectivityTestFailed,

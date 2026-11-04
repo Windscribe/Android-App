@@ -44,6 +44,10 @@ object ConnectionPolicy {
         val activeProtocol: Pair<String, String>? = null,
         /** The selected location is a config the user supplied, pointing at a third party. */
         val isConnectingToConfigured: Boolean = false,
+        /** The live connection goes through a hydra front, which carries WireGuard only. */
+        val isThroughHydra: Boolean = false,
+        /** Failover is driving a connect of its own, between whose attempts the status is Disconnected. */
+        val isFailoverActive: Boolean = false,
     )
 
     /** Why the app is starting itself, for [shouldConnectOnStart]. */
@@ -107,6 +111,14 @@ object ConnectionPolicy {
          * party's credentials.
          */
         AuthFailed,
+
+        /**
+         * The settings rule the connect out, so nothing was attempted: the user picked a protocol
+         * the selected location cannot carry.
+         *
+         * Not [ConnectFailed]: the way out is a setting the user changes, not a held TUN.
+         */
+        ConnectRefused,
     }
 
     /**
@@ -184,6 +196,9 @@ object ConnectionPolicy {
             // Strict, not [accountCannotConnect]: a status not yet read is no reason to connect.
             (input.accountStatus == User.AccountStatus.Okay || input.isConnectingToConfigured) &&
             input.status == VPNState.Status.Disconnected &&
+            // Disconnected is also what a walk looks like between attempts, and a connect started
+            // there supersedes the attempt the walk is waiting on.
+            !input.isFailoverActive &&
             input.serviceMode !is ServiceMode.Paused &&
             // The watcher outlives a failure and every attempt re-emits networkInfo, so without
             // this it retries unboundedly. Cleared on a network change.
@@ -253,11 +268,14 @@ object ConnectionPolicy {
         input: PolicyInput,
         end: SessionEnd,
     ): Boolean {
-        val userAskedUsToStop =
+        val neverBlocks =
             end == SessionEnd.UserDisconnect ||
                 end == SessionEnd.UserTurnOff ||
-                end == SessionEnd.UserPause
-        return !userAskedUsToStop && blockingApplies(input)
+                end == SessionEnd.UserPause ||
+                // Not an attempt that failed: the fix is a setting, which a blocked device makes no
+                // easier to reach.
+                end == SessionEnd.ConnectRefused
+        return !neverBlocks && blockingApplies(input)
     }
 
     /** Blocking in force, independent of a session end: a starting connect still needs covering. */
@@ -274,10 +292,11 @@ object ConnectionPolicy {
      * True when a live connection is on the wrong protocol for this network.
      *
      * Gated on Preferred Protocol alone; the switch is a handover, so no leak window opens. Only the
-     * configured protocol is attempted, and a failure surfaces as [ServiceMode.Failed].
+     * configured protocol is attempted, and a failure surfaces as [ServiceMode.Failed]. Never through
+     * hydra: the reconnect would land on the same front with the same protocol.
      */
     fun shouldSwitchProtocol(input: PolicyInput): Boolean {
-        if (!input.isPreferredProtocolOn || input.isAutoSecureOn != true) {
+        if (!input.isPreferredProtocolOn || input.isAutoSecureOn != true || input.isThroughHydra) {
             return false
         }
         val preferred = input.preferredProtocol ?: return false
@@ -353,6 +372,8 @@ object ConnectionPolicy {
             SessionEnd.NoNetwork -> ServiceMode.NoNetwork
             SessionEnd.AwaitingSession -> ServiceMode.AwaitingSession
             SessionEnd.AuthFailed -> ServiceMode.AuthFailed
+            // Failed so nothing retries it until the user acts, but never blocking.
+            SessionEnd.ConnectRefused -> ServiceMode.Failed(blocking = false)
             SessionEnd.UserDisconnect, SessionEnd.SystemDisconnect ->
                 when {
                     // Nothing else here outlives Auto-Connect being off.

@@ -148,6 +148,9 @@ interface PreferencesHelper {
     var advanceParamText: String
     var wsNetSettings: String
 
+    /** Raw JSON of the imported hydra profile; read it through `HydraProfileRepository`. */
+    var hydraProfileJson: String?
+
     // OpenVPN Credentials
     var openVpnCredentials: ServerCredentialsResponse?
 

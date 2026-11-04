@@ -224,6 +224,7 @@ lockdown, where dropping the interface would blackhole the device.
 | `NoNetwork` | `NoNetwork` |
 | `AwaitingSession` | `AwaitingSession` |
 | `ConnectFailed` | `Failed(blocking = shouldBlockOutsideVpn(...))` |
+| `ConnectRefused` | `Failed(blocking = false)` |
 | `UserDisconnect`, `SystemDisconnect` | `Off` if nothing to watch, else `Watching(reason)` |
 
 An account that cannot connect overrides the table for every end the user did not ask for:
@@ -327,9 +328,9 @@ flowchart TB
   R --> RD
 ```
 
-`shouldBlockOutsideVpn(input, end)` is `!userAskedUsToStop && blockingApplies(input)`, where the user
-asking covers exactly `UserDisconnect`, `UserPause` and `UserTurnOff`. Every other ending — including
-`ConnectFailed` and `AwaitingSession` — blocks if `blockingApplies`.
+`shouldBlockOutsideVpn(input, end)` never blocks for `UserDisconnect`, `UserPause` and `UserTurnOff`,
+where the user asked us to stop, nor for `ConnectRefused`, where the fix is a setting. Every other
+ending — including `ConnectFailed` and `AwaitingSession` — blocks if `blockingApplies`.
 
 An account that can no longer connect is deliberately not an exception. Auto-Connect is a kill switch,
 and expiry is not a reason to put held traffic on the wire; `AccountBlocked` names the way out instead,
@@ -437,6 +438,26 @@ means it fired on a tunnel that recovered by itself. Those two are the only line
 that stays up says nothing.
 
 It runs for WireGuard only, and not for a user-supplied config, which answers to someone else.
+
+### A hydra-fronted datacenter
+
+An imported hydra profile (Preferences → Connection) lists fronts: a private UDP entry
+(`entry_ip:entry_port`) and the datacenter behind it, named by its WireGuard hostname and its id. A
+front applies to a server list location when its `datacenter_id` equals the location's `Datacenter.id`
+(`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the datacenter id, which
+DNS changes don't move, and only logs the hostname. The node is picked as usual; WireGuard then dials
+the entry instead of the node, and hydra forwards to one of the datacenter's servers.
+
+A fronted datacenter is reached that way or not at all. Auto and network-rule protocols become
+WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs WireGuard"). The node
+retry stays on the entry, the protocol walk does not run, `shouldSwitchProtocol` stays off, and a
+final failure says "Can't reach your hydra server". Static IPs and custom configs ignore the profile.
+
+A refusal is decided before a connect starts — `WindVpnController.refusedByHydra`, which
+`AutoConnectionManager` asks ahead of every attempt the user's own protocol drives — or the handover
+teardown takes the live session first. The profile build decides again, since `setLocationToConnect`
+can move the location, and ends that session as `ConnectRefused`, which does not block. A connect that
+did go through the front and failed is an ordinary `ConnectFailed` and blocks as any other would.
 
 ### Failing over needs a foreground Activity
 
@@ -550,6 +571,7 @@ Two lifecycle hazards the code guards explicitly:
 | Service | `base/.../backend/tunnel/WindscribeVpnService.kt` — the only `android.net.VpnService`. Plus `VpnServiceGate.kt`, `AutoConnectWatcher.kt` |
 | Orchestration | `base/.../backend/utils/WindVpnController.kt`, `backend/VpnBackendHolder.kt`, `backend/VpnBackend.kt` |
 | Failover | `base/.../autoconnection/AutoConnectionManager.kt` |
+| hydra | `base/.../hydra/{HydraProfile.kt, HydraRoute.kt}`, `repository/HydraProfileRepository.kt` |
 | Tunnel health | `base/.../backend/wireguard/TunnelTrafficMonitor.kt`, `common/.../tunnel/PacketMux.java` |
 | Engines | `base/.../backend/{wireguard,openvpn,ikev2}/` |
 | Engine parents | `wgtunnel/.../GoBackend.java`, `openvpn/.../core/OpenVPNService.java`, `strongswan/.../logic/CharonVpnService.java` |

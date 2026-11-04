@@ -6,6 +6,7 @@ package com.windscribe.vpn.state
 
 import android.content.Context
 import com.windscribe.vpn.apppreference.PreferencesHelper
+import com.windscribe.vpn.autoconnection.AutoConnectionManager
 import com.windscribe.vpn.backend.tunnel.VpnServiceGate
 import com.windscribe.vpn.backend.tunnel.canAccessNetworkName
 import com.windscribe.vpn.localdatabase.LocalDbInterface
@@ -26,6 +27,7 @@ class ConnectionPolicyInputs(
     private val userRepository: Lazy<UserRepository>,
     private val localDbInterface: LocalDbInterface,
     private val serviceGate: VpnServiceGate,
+    private val autoConnectionManager: Lazy<AutoConnectionManager>,
 ) {
     private val logger = LoggerFactory.getLogger("connection-policy")
 
@@ -35,10 +37,12 @@ class ConnectionPolicyInputs(
      *
      * @param activeProtocol what is connected right now, for the preferred-protocol comparison. Only
      * the backend knows it, so it is passed in rather than read here.
+     * @param isThroughHydra the live connection goes through a hydra front; also the backend's to know.
      */
     fun from(
         networkInfo: NetworkInfo?,
         activeProtocol: Pair<String, String>? = null,
+        isThroughHydra: Boolean = false,
     ): PolicyInput =
         PolicyInput(
             isAutoSecureOn = networkInfo?.isAutoSecureOn,
@@ -67,6 +71,8 @@ class ConnectionPolicyInputs(
             activeProtocol = activeProtocol,
             isSystemLockdownEnabled = serviceGate.current?.isSystemLockdownEnabled() == true,
             isConnectingToConfigured = preferencesHelper.isConnectingToConfigured,
+            isThroughHydra = isThroughHydra,
+            isFailoverActive = autoConnectionManager.get().isFailoverActive,
         )
 
     /** For callers with no emission in hand. An unidentifiable network yields a null `isAutoSecureOn`. */
