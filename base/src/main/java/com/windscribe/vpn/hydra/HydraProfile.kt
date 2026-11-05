@@ -110,6 +110,8 @@ fun wireGuardPeerEndpoint(
 
 class HydraProfileException(
     message: String,
+    /** [message] with what the entry reveals about the user taken out. */
+    val logMessage: String = message,
 ) : Exception(message)
 
 private object HydraProfileParser {
@@ -266,7 +268,10 @@ private object HydraProfileParser {
             if (front.protocol != "wireguard") fail("$name: unsupported protocol \"${front.protocol}\"")
             if (!isHostname(front.datacenter)) fail("$name: datacenter \"${front.datacenter}\" is not a hostname")
             entries.put(front.entryEndpoint, front.datacenter)?.let { other ->
-                fail("$name: entry ${front.entryEndpoint} already maps to $other")
+                fail(
+                    "$name: entry ${front.entryEndpoint} already maps to $other",
+                    "$name: entry ${front.redactedEntryEndpoint} already maps to $other",
+                )
             }
         }
     }
@@ -352,5 +357,8 @@ private object HydraProfileParser {
             }
     }
 
-    private fun fail(message: String): Nothing = throw HydraProfileException(message)
+    private fun fail(
+        message: String,
+        logMessage: String = message,
+    ): Nothing = throw HydraProfileException(message, logMessage)
 }

@@ -232,10 +232,11 @@ class HydraProfileTest {
     fun `two fronts on the same entry are rejected`() {
         val fronts = front(datacenter = "yyz-12-wg.example.com") + "," + front(datacenter = "yyz-13-wg.example.com")
 
-        assertEquals(
-            "front 2: entry 203.0.113.5:443 already maps to yyz-12-wg.example.com",
-            rejection(profile(fronts = fronts)),
-        )
+        val refused =
+            assertThrows(HydraProfileException::class.java) { HydraProfile.parse(profile(fronts = fronts)) }
+
+        assertEquals("front 2: entry 203.0.113.5:443 already maps to yyz-12-wg.example.com", refused.message)
+        assertEquals("front 2: entry 203.0.113.***:443 already maps to yyz-12-wg.example.com", refused.logMessage)
     }
 
     @Test

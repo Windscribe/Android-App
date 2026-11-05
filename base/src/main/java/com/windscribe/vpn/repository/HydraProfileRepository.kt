@@ -29,7 +29,7 @@ class HydraProfileRepository
             return try {
                 HydraProfile.stored(raw)
             } catch (e: HydraProfileException) {
-                logger.warn("The saved hydra profile can't be read: ${e.message}")
+                logger.warn("The saved hydra profile can't be read: ${e.logMessage}")
                 null
             }
         }

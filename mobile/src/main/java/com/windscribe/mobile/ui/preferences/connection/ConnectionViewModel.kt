@@ -646,7 +646,7 @@ class ConnectionViewModelImpl
                     _hydraImportError.value = null
                     vpnController.onHydraProfileChanged(previous, imported)
                 } catch (e: HydraProfileException) {
-                    logger.info("Hydra profile refused: ${e.message}")
+                    logger.info("Hydra profile refused: ${e.logMessage}")
                     _hydraImportError.value = e.message
                 } catch (e: IOException) {
                     logger.warn("Could not read the hydra profile file: ${e.message}")
