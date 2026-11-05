@@ -11,8 +11,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HydraProfileRepositoryTest {
@@ -63,7 +65,17 @@ class HydraProfileRepositoryTest {
         every { preferences.hydraProfileJson } returns "not json"
 
         assertNull(repository.load())
+        assertTrue(repository.hasUnusableProfile())
         verify(exactly = 0) { preferences.hydraProfileJson = any() }
+    }
+
+    @Test
+    fun `only a saved profile that cannot be read is unusable`() {
+        every { preferences.hydraProfileJson } returns null
+        assertFalse(repository.hasUnusableProfile())
+
+        every { preferences.hydraProfileJson } returns valid
+        assertFalse(repository.hasUnusableProfile())
     }
 
     @Test

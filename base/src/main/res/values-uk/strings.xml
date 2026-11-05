@@ -717,4 +717,23 @@
     <string name="qr_generation_failed">Не вдалося створити QR-код</string>
     <string name="subscription_payment_issue">Проблема з оплатою підписки</string>
     <string name="subscription_payment_issue_description">Оплата вашої підписки потребує уваги. Відкрийте Google Play, щоб перевірити спосіб оплати.</string>
+    <string name="hydra_profile">Профіль hydra</string>
+    <string name="hydra_profile_explainer">Підключення до Windscribe через приватний сервер hydra. Працює з WireGuard.</string>
+    <string name="hydra_profile_remove">Видалити</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (немає в списку серверів)</string>
+    <string name="hydra_profile_all_locations">Усі розташування</string>
+    <string name="hydra_profile_select_location">Виберіть це розташування, щоб підключитися через ваш сервер hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Виберіть одне з цих розташувань, щоб підключитися через ваш сервер hydra.</string>
+    <string name="hydra_profile_import_failed">Не вдалося імпортувати профіль hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Немає зв’язку з вашим сервером hydra</string>
+    <string name="hydra_unreachable_message">Windscribe не вдалося підключитися через сервер hydra за адресою %1$s. Переконайтеся, що його запущено (hydra doctor), або видаліть профіль hydra у розділі Налаштування → Підключення, щоб підключатися без нього.</string>
+    <string name="hydra_needs_wireguard_title">Для hydra потрібен WireGuard</string>
+    <string name="hydra_profile_not_in_use">Імпортований профіль hydra не використовується: ця версія застосунку не може його прочитати. Видаліть його та імпортуйте знову.</string>
+    <string name="hydra_needs_wireguard_message">%1$s налаштовано на підключення через ваш сервер hydra, який працює лише з WireGuard. Виберіть WireGuard або Автоматичний чи видаліть профіль hydra у розділі Налаштування → Підключення.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">Ще %d розташування</item>
+        <item quantity="few">Ще %d розташування</item>
+        <item quantity="many">Ще %d розташувань</item>
+        <item quantity="other">Ще %d розташування</item>
+    </plurals>
 </resources>

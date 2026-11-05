@@ -717,4 +717,21 @@
     <string name="qr_generation_failed">無法產生 QR 碼</string>
     <string name="subscription_payment_issue">訂閱付款問題</string>
     <string name="subscription_payment_issue_description">您的訂閱付款需要處理。請開啟 Google Play 查看您的付款方式。</string>
+    <string name="hydra_profile">hydra 設定檔</string>
+    <string name="hydra_profile_explainer">透過私人 hydra 伺服器連線至 Windscribe。適用於 WireGuard。</string>
+    <string name="hydra_profile_remove">移除</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s（不在伺服器清單中）</string>
+    <string name="hydra_profile_all_locations">所有地點</string>
+    <string name="hydra_profile_select_location">選擇此地點，透過你的 hydra 伺服器連線。</string>
+    <string name="hydra_profile_select_one_of_locations">選擇其中一個地點，透過你的 hydra 伺服器連線。</string>
+    <string name="hydra_profile_import_failed">無法匯入 hydra 設定檔：%1$s</string>
+    <string name="hydra_unreachable_title">無法連上你的 hydra 伺服器</string>
+    <string name="hydra_unreachable_message">Windscribe 無法透過位於 %1$s 的 hydra 伺服器連線。請檢查伺服器是否正在執行（hydra doctor），或在「偏好 → 連線」中移除 hydra 設定檔，以不經 hydra 連線。</string>
+    <string name="hydra_needs_wireguard_title">hydra 需要 WireGuard</string>
+    <string name="hydra_profile_not_in_use">匯入的 hydra 設定檔未在使用中。此版本的應用程式無法讀取它。請將其移除後重新匯入。</string>
+    <string name="hydra_needs_wireguard_message">%1$s 已設定為透過你的 hydra 伺服器連線，而該伺服器僅支援 WireGuard。請選擇 WireGuard 或「自動」，或在「偏好 → 連線」中移除 hydra 設定檔。</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d 個其他地點</item>
+        <item quantity="other">+%d 個其他地點</item>
+    </plurals>
 </resources>

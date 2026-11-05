@@ -717,4 +717,23 @@ Pre maximálnu bezpečnosť sa vyhnite používaniu tohto zariadenia v nedôvery
     <string name="qr_generation_failed">Nepodarilo sa vygenerovať QR kód</string>
     <string name="subscription_payment_issue">Problém s platbou za predplatné</string>
     <string name="subscription_payment_issue_description">Platba za vaše predplatné vyžaduje pozornosť. Otvorte Google Play a skontrolujte svoj spôsob platby.</string>
+    <string name="hydra_profile">Profil hydra</string>
+    <string name="hydra_profile_explainer">Pripájajte sa k Windscribe cez súkromný server hydra. Platí pre WireGuard.</string>
+    <string name="hydra_profile_remove">Odstrániť</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (nie je v zozname serverov)</string>
+    <string name="hydra_profile_all_locations">Všetky lokality</string>
+    <string name="hydra_profile_select_location">Vyberte túto lokalitu na pripojenie cez váš server hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Vyberte jednu z týchto lokalít na pripojenie cez váš server hydra.</string>
+    <string name="hydra_profile_import_failed">Profil hydra sa nepodarilo importovať: %1$s</string>
+    <string name="hydra_unreachable_title">Váš server hydra je nedostupný</string>
+    <string name="hydra_unreachable_message">Windscribe sa nemohol pripojiť cez server hydra na adrese %1$s. Skontrolujte, či je spustený (hydra doctor), alebo odstráňte profil hydra v Preferencie → Pripojenie a pripájajte sa bez neho.</string>
+    <string name="hydra_needs_wireguard_title">hydra vyžaduje WireGuard</string>
+    <string name="hydra_profile_not_in_use">Importovaný profil hydra sa nepoužíva. Táto verzia aplikácie ho nedokáže načítať. Odstráňte ho a importujte znova.</string>
+    <string name="hydra_needs_wireguard_message">%1$s je nastavené na pripojenie cez váš server hydra, ktorý funguje iba s WireGuard. Vyberte WireGuard alebo Auto, prípadne odstráňte profil hydra v Preferencie → Pripojenie.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d ďalšia lokalita</item>
+        <item quantity="few">+%d ďalšie lokality</item>
+        <item quantity="many">+%d ďalšej lokality</item>
+        <item quantity="other">+%d ďalších lokalít</item>
+    </plurals>
 </resources>

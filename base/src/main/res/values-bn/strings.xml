@@ -716,4 +716,21 @@
     <string name="qr_generation_failed">QR কোড তৈরি করা যায়নি</string>
     <string name="subscription_payment_issue">সাবস্ক্রিপশন পেমেন্টে সমস্যা</string>
     <string name="subscription_payment_issue_description">আপনার সাবস্ক্রিপশন পেমেন্টে মনোযোগ প্রয়োজন। পেমেন্ট পদ্ধতি দেখতে Google Play খুলুন।</string>
+    <string name="hydra_profile">hydra প্রোফাইল</string>
+    <string name="hydra_profile_explainer">একটি ব্যক্তিগত hydra সার্ভারের মাধ্যমে Windscribe-এ সংযুক্ত হন। WireGuard-এর ক্ষেত্রে প্রযোজ্য।</string>
+    <string name="hydra_profile_remove">সরান</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (সার্ভার তালিকায় নেই)</string>
+    <string name="hydra_profile_all_locations">সব স্থান</string>
+    <string name="hydra_profile_select_location">আপনার hydra সার্ভারের মাধ্যমে সংযুক্ত হতে এই স্থানটি নির্বাচন করুন।</string>
+    <string name="hydra_profile_select_one_of_locations">আপনার hydra সার্ভারের মাধ্যমে সংযুক্ত হতে এই স্থানগুলোর একটি নির্বাচন করুন।</string>
+    <string name="hydra_profile_import_failed">hydra প্রোফাইল আমদানি করা যায়নি: %1$s</string>
+    <string name="hydra_unreachable_title">আপনার hydra সার্ভারে পৌঁছানো যাচ্ছে না</string>
+    <string name="hydra_unreachable_message">Windscribe %1$s-এ থাকা hydra সার্ভারের মাধ্যমে সংযুক্ত হতে পারেনি। এটি চালু আছে কিনা দেখুন (hydra doctor), অথবা এটি ছাড়া সংযুক্ত হতে পছন্দসমূহ → সংযোগ থেকে hydra প্রোফাইলটি সরান।</string>
+    <string name="hydra_needs_wireguard_title">hydra-র জন্য WireGuard প্রয়োজন</string>
+    <string name="hydra_profile_not_in_use">আমদানি করা hydra প্রোফাইলটি ব্যবহার হচ্ছে না। অ্যাপের এই সংস্করণ এটি পড়তে পারে না। এটি সরিয়ে আবার আমদানি করুন।</string>
+    <string name="hydra_needs_wireguard_message">%1$s আপনার hydra সার্ভারের মাধ্যমে সংযুক্ত হওয়ার জন্য সেট করা আছে, যা শুধু WireGuard-এর সাথে কাজ করে। WireGuard বা স্বয়ংক্রিয় সংযোগ বেছে নিন, অথবা পছন্দসমূহ → সংযোগ থেকে hydra প্রোফাইলটি সরান।</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+আরও %dটি স্থান</item>
+        <item quantity="other">+আরও %dটি স্থান</item>
+    </plurals>
 </resources>

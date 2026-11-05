@@ -717,4 +717,21 @@ Para máxima seguridad, evita usar este dispositivo en redes no confiables o si 
     <string name="qr_generation_failed">No se pudo generar el código QR</string>
     <string name="subscription_payment_issue">Problema con el pago de la suscripción</string>
     <string name="subscription_payment_issue_description">El pago de tu suscripción necesita atención. Abre Google Play para revisar tu método de pago.</string>
+    <string name="hydra_profile">Perfil de hydra</string>
+    <string name="hydra_profile_explainer">Conéctate a Windscribe a través de un servidor hydra privado. Se aplica a WireGuard.</string>
+    <string name="hydra_profile_remove">Eliminar</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (no está en la lista de servidores)</string>
+    <string name="hydra_profile_all_locations">Todas las ubicaciones</string>
+    <string name="hydra_profile_select_location">Selecciona esta ubicación para conectarte a través de tu servidor hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Selecciona una de estas ubicaciones para conectarte a través de tu servidor hydra.</string>
+    <string name="hydra_profile_import_failed">No se pudo importar el perfil de hydra: %1$s</string>
+    <string name="hydra_unreachable_title">No se puede acceder a tu servidor hydra</string>
+    <string name="hydra_unreachable_message">Windscribe no pudo conectarse a través del servidor hydra en %1$s. Comprueba que esté en ejecución (hydra doctor) o elimina el perfil de hydra en Preferencias → Conexión para conectarte sin él.</string>
+    <string name="hydra_needs_wireguard_title">hydra necesita WireGuard</string>
+    <string name="hydra_profile_not_in_use">El perfil de hydra importado no está en uso. Esta versión de la app no puede leerlo. Elimínalo e impórtalo de nuevo.</string>
+    <string name="hydra_needs_wireguard_message">%1$s está configurado para conectarse a través de tu servidor hydra, que solo funciona con WireGuard. Elige WireGuard o Automático, o elimina el perfil de hydra en Preferencias → Conexión.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d ubicación más</item>
+        <item quantity="other">+%d ubicaciones más</item>
+    </plurals>
 </resources>

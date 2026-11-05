@@ -694,4 +694,21 @@
     <string name="qr_generation_failed">QR 코드를 생성하지 못했습니다</string>
     <string name="subscription_payment_issue">구독 결제 문제</string>
     <string name="subscription_payment_issue_description">구독 결제를 확인해야 합니다. Google Play를 열어 결제 수단을 검토하세요.</string>
+    <string name="hydra_profile">hydra 프로필</string>
+    <string name="hydra_profile_explainer">개인 hydra 서버를 통해 Windscribe에 연결합니다. WireGuard에 적용됩니다.</string>
+    <string name="hydra_profile_remove">제거</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (서버 목록에 없음)</string>
+    <string name="hydra_profile_all_locations">모든 위치</string>
+    <string name="hydra_profile_select_location">hydra 서버를 통해 연결하려면 이 위치를 선택하세요.</string>
+    <string name="hydra_profile_select_one_of_locations">hydra 서버를 통해 연결하려면 다음 위치 중 하나를 선택하세요.</string>
+    <string name="hydra_profile_import_failed">hydra 프로필을 가져올 수 없습니다: %1$s</string>
+    <string name="hydra_unreachable_title">hydra 서버에 연결할 수 없습니다</string>
+    <string name="hydra_unreachable_message">Windscribe가 %1$s의 hydra 서버를 통해 연결하지 못했습니다. 서버가 실행 중인지 확인하거나(hydra doctor), 환경 설정 → 연결에서 hydra 프로필을 제거하여 hydra 없이 연결하세요.</string>
+    <string name="hydra_needs_wireguard_title">hydra에는 WireGuard가 필요합니다</string>
+    <string name="hydra_profile_not_in_use">가져온 hydra 프로필이 사용되지 않습니다. 이 버전의 앱에서는 읽을 수 없습니다. 제거한 후 다시 가져오세요.</string>
+    <string name="hydra_needs_wireguard_message">%1$s은(는) hydra 서버를 통해 연결하도록 설정되어 있으며, 이는 WireGuard에서만 작동합니다. WireGuard 또는 자동을 선택하거나 환경 설정 → 연결에서 hydra 프로필을 제거하세요.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d개 위치 더 보기</item>
+        <item quantity="other">+%d개 위치 더 보기</item>
+    </plurals>
 </resources>

@@ -34,6 +34,12 @@ class HydraProfileRepository
             }
         }
 
+        /** Whether a profile is saved that can't be read, so Preferences can say it's not in use and offer Remove. */
+        fun hasUnusableProfile(): Boolean {
+            val raw = preferencesHelper.hydraProfileJson ?: return false
+            return runCatching { HydraProfile.stored(raw) }.isFailure
+        }
+
         /**
          * Replaces the saved profile with [raw].
          *
