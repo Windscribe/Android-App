@@ -717,4 +717,21 @@
     <string name="qr_generation_failed">QR कोड जनरेट नहीं हो सका</string>
     <string name="subscription_payment_issue">सदस्यता भुगतान में समस्या</string>
     <string name="subscription_payment_issue_description">आपकी सदस्यता के भुगतान पर ध्यान देने की ज़रूरत है। अपना भुगतान तरीका जाँचने के लिए Google Play खोलें।</string>
+    <string name="hydra_profile">hydra प्रोफ़ाइल</string>
+    <string name="hydra_profile_explainer">किसी निजी hydra सर्वर के ज़रिए Windscribe से कनेक्ट करें। WireGuard पर लागू होता है।</string>
+    <string name="hydra_profile_remove">हटाएँ</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (सर्वर सूची में नहीं है)</string>
+    <string name="hydra_profile_all_locations">सभी स्थान</string>
+    <string name="hydra_profile_select_location">अपने hydra सर्वर के ज़रिए कनेक्ट करने के लिए यह स्थान चुनें।</string>
+    <string name="hydra_profile_select_one_of_locations">अपने hydra सर्वर के ज़रिए कनेक्ट करने के लिए इनमें से कोई एक स्थान चुनें।</string>
+    <string name="hydra_profile_import_failed">hydra प्रोफ़ाइल आयात नहीं हो सकी: %1$s</string>
+    <string name="hydra_unreachable_title">आपके hydra सर्वर तक नहीं पहुँचा जा सका</string>
+    <string name="hydra_unreachable_message">Windscribe %1$s पर मौजूद hydra सर्वर के ज़रिए कनेक्ट नहीं हो सका। जाँचें कि वह चल रहा है (hydra doctor), या इसके बिना कनेक्ट करने के लिए प्राथमिकताएँ → नाता में जाकर hydra प्रोफ़ाइल हटाएँ।</string>
+    <string name="hydra_needs_wireguard_title">hydra के लिए WireGuard ज़रूरी है</string>
+    <string name="hydra_profile_not_in_use">आयात की गई hydra प्रोफ़ाइल उपयोग में नहीं है। ऐप का यह संस्करण इसे पढ़ नहीं सकता। इसे हटाएँ और फिर से आयात करें।</string>
+    <string name="hydra_needs_wireguard_message">%1$s आपके hydra सर्वर के ज़रिए कनेक्ट होने के लिए सेट है, जो केवल WireGuard के साथ काम करता है। WireGuard या ऑटो चुनें, या प्राथमिकताएँ → नाता में जाकर hydra प्रोफ़ाइल हटाएँ।</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d और स्थान</item>
+        <item quantity="other">+%d और स्थान</item>
+    </plurals>
 </resources>

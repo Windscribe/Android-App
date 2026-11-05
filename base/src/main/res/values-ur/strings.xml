@@ -717,4 +717,21 @@
     <string name="notification_protocol_switch">پروٹوکول تبدیلی کا انتظار</string>
     <string name="notification_reconnecting">دوبارہ منسلک ہو رہا ہے</string>
     <string name="notification_reconnecting_to">%1$s سے دوبارہ منسلک ہو رہا ہے</string>
+    <string name="hydra_profile">hydra پروفائل</string>
+    <string name="hydra_profile_explainer">ایک نجی hydra سرور کے ذریعے Windscribe سے جڑیں۔ WireGuard پر لاگو ہوتا ہے۔</string>
+    <string name="hydra_profile_remove">ہٹائیں</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (سرور فہرست میں نہیں)</string>
+    <string name="hydra_profile_all_locations">تمام مقامات</string>
+    <string name="hydra_profile_select_location">اپنے hydra سرور کے ذریعے جڑنے کے لیے یہ مقام منتخب کریں۔</string>
+    <string name="hydra_profile_select_one_of_locations">اپنے hydra سرور کے ذریعے جڑنے کے لیے ان میں سے کوئی ایک مقام منتخب کریں۔</string>
+    <string name="hydra_profile_import_failed">hydra پروفائل درآمد نہیں ہو سکا: %1$s</string>
+    <string name="hydra_unreachable_title">آپ کے hydra سرور تک رسائی نہیں ہو رہی</string>
+    <string name="hydra_unreachable_message">Windscribe، %1$s پر موجود hydra سرور کے ذریعے نہیں جڑ سکا۔ چیک کریں کہ یہ چل رہا ہے (hydra doctor)، یا اس کے بغیر جڑنے کے لیے ترجیحات → کنکشن میں hydra پروفائل ہٹا دیں۔</string>
+    <string name="hydra_needs_wireguard_title">hydra کو WireGuard درکار ہے</string>
+    <string name="hydra_profile_not_in_use">درآمد شدہ hydra پروفائل استعمال میں نہیں ہے۔ ایپ کا یہ ورژن اسے نہیں پڑھ سکتا۔ اسے ہٹائیں اور دوبارہ درآمد کریں۔</string>
+    <string name="hydra_needs_wireguard_message">%1$s آپ کے hydra سرور کے ذریعے جڑنے کے لیے سیٹ ہے، جو صرف WireGuard کے ساتھ کام کرتا ہے۔ WireGuard یا خودکار منتخب کریں، یا ترجیحات → کنکشن میں hydra پروفائل ہٹا دیں۔</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d مزید مقام</item>
+        <item quantity="other">+%d مزید مقامات</item>
+    </plurals>
 </resources>

@@ -717,4 +717,21 @@
     <string name="qr_generation_failed">فشل إنشاء رمز QR</string>
     <string name="subscription_payment_issue">مشكلة في دفع الاشتراك</string>
     <string name="subscription_payment_issue_description">يتطلّب دفع اشتراكك انتباهك. افتح Google Play لمراجعة طريقة الدفع.</string>
+    <string name="hydra_profile">ملف تعريف hydra</string>
+    <string name="hydra_profile_explainer">اتصل بـ Windscribe عبر خادم hydra خاص. ينطبق على WireGuard.</string>
+    <string name="hydra_profile_remove">إزالة</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (غير موجود في قائمة الخوادم)</string>
+    <string name="hydra_profile_all_locations">جميع المواقع</string>
+    <string name="hydra_profile_select_location">اختر هذا الموقع للاتصال عبر خادم hydra الخاص بك.</string>
+    <string name="hydra_profile_select_one_of_locations">اختر أحد هذه المواقع للاتصال عبر خادم hydra الخاص بك.</string>
+    <string name="hydra_profile_import_failed">تعذّر استيراد ملف تعريف hydra: %1$s</string>
+    <string name="hydra_unreachable_title">تعذّر الوصول إلى خادم hydra الخاص بك</string>
+    <string name="hydra_unreachable_message">تعذّر على Windscribe الاتصال عبر خادم hydra على %1$s. تحقق من أنه يعمل (hydra doctor)، أو أزل ملف تعريف hydra من التفضيلات → اتصال للاتصال بدونه.</string>
+    <string name="hydra_needs_wireguard_title">يتطلب hydra بروتوكول WireGuard</string>
+    <string name="hydra_profile_not_in_use">ملف تعريف hydra المستورد غير مستخدم. لا يمكن لهذا الإصدار من التطبيق قراءته. أزله واستورده مرة أخرى.</string>
+    <string name="hydra_needs_wireguard_message">تم ضبط %1$s للاتصال عبر خادم hydra الخاص بك، والذي يعمل مع WireGuard فقط. اختر WireGuard أو تلقائي، أو أزل ملف تعريف hydra من التفضيلات → اتصال.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d موقع إضافي</item>
+        <item quantity="other">+%d مواقع إضافية</item>
+    </plurals>
 </resources>

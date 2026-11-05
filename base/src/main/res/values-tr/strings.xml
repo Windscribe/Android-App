@@ -717,4 +717,21 @@ Maksimum güvenlik için, güvenilmeyen ağlarda veya root\'lanmışsa bu cihaz�
     <string name="qr_generation_failed">QR kodu oluşturulamadı</string>
     <string name="subscription_payment_issue">Abonelik ödeme sorunu</string>
     <string name="subscription_payment_issue_description">Abonelik ödemeniz ilgilenilmeyi bekliyor. Ödeme yönteminizi gözden geçirmek için Google Play’i açın.</string>
+    <string name="hydra_profile">hydra profili</string>
+    <string name="hydra_profile_explainer">Windscribe\'a özel bir hydra sunucusu üzerinden bağlanın. WireGuard için geçerlidir.</string>
+    <string name="hydra_profile_remove">Kaldır</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (sunucu listesinde yok)</string>
+    <string name="hydra_profile_all_locations">Tüm konumlar</string>
+    <string name="hydra_profile_select_location">hydra sunucunuz üzerinden bağlanmak için bu konumu seçin.</string>
+    <string name="hydra_profile_select_one_of_locations">hydra sunucunuz üzerinden bağlanmak için bu konumlardan birini seçin.</string>
+    <string name="hydra_profile_import_failed">hydra profili içe aktarılamadı: %1$s</string>
+    <string name="hydra_unreachable_title">hydra sunucunuza ulaşılamıyor</string>
+    <string name="hydra_unreachable_message">Windscribe, %1$s adresindeki hydra sunucusu üzerinden bağlanamadı. Sunucunun çalıştığını kontrol edin (hydra doctor) veya onsuz bağlanmak için Tercihler → Bağlantı bölümünden hydra profilini kaldırın.</string>
+    <string name="hydra_needs_wireguard_title">hydra için WireGuard gerekli</string>
+    <string name="hydra_profile_not_in_use">İçe aktarılan hydra profili kullanılmıyor. Uygulamanın bu sürümü profili okuyamıyor. Profili kaldırıp yeniden içe aktarın.</string>
+    <string name="hydra_needs_wireguard_message">%1$s, yalnızca WireGuard ile çalışan hydra sunucunuz üzerinden bağlanacak şekilde ayarlı. WireGuard veya Otomatik seçin ya da Tercihler → Bağlantı bölümünden hydra profilini kaldırın.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d konum daha</item>
+        <item quantity="other">+%d konum daha</item>
+    </plurals>
 </resources>

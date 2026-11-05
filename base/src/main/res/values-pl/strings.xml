@@ -717,4 +717,23 @@ Dla maksymalnego bezpieczeństwa unikaj używania tego urządzenia w niezaufanyc
     <string name="qr_generation_failed">Nie udało się wygenerować kodu QR</string>
     <string name="subscription_payment_issue">Problem z płatnością za subskrypcję</string>
     <string name="subscription_payment_issue_description">Płatność za subskrypcję wymaga uwagi. Otwórz Google Play, aby sprawdzić metodę płatności.</string>
+    <string name="hydra_profile">Profil hydra</string>
+    <string name="hydra_profile_explainer">Łącz się z Windscribe przez prywatny serwer hydra. Dotyczy WireGuard.</string>
+    <string name="hydra_profile_remove">Usuń</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (brak na liście serwerów)</string>
+    <string name="hydra_profile_all_locations">Wszystkie lokalizacje</string>
+    <string name="hydra_profile_select_location">Wybierz tę lokalizację, aby łączyć się przez Twój serwer hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Wybierz jedną z tych lokalizacji, aby łączyć się przez Twój serwer hydra.</string>
+    <string name="hydra_profile_import_failed">Nie udało się zaimportować profilu hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Nie można połączyć się z Twoim serwerem hydra</string>
+    <string name="hydra_unreachable_message">Windscribe nie może połączyć się przez serwer hydra pod adresem %1$s. Sprawdź, czy działa (hydra doctor), lub usuń profil hydra w Preferencje → Połączenie, aby łączyć się bez niego.</string>
+    <string name="hydra_needs_wireguard_title">hydra wymaga WireGuard</string>
+    <string name="hydra_profile_not_in_use">Zaimportowany profil hydra nie jest używany. Ta wersja aplikacji nie może go odczytać. Usuń go i zaimportuj ponownie.</string>
+    <string name="hydra_needs_wireguard_message">%1$s ma ustawione łączenie przez Twój serwer hydra, który działa tylko z WireGuard. Wybierz WireGuard lub Automatycznie albo usuń profil hydra w Preferencje → Połączenie.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d kolejna lokalizacja</item>
+        <item quantity="few">+%d kolejne lokalizacje</item>
+        <item quantity="many">+%d kolejnych lokalizacji</item>
+        <item quantity="other">+%d kolejnej lokalizacji</item>
+    </plurals>
 </resources>
