@@ -138,6 +138,9 @@ abstract class ConnectionViewModel : ViewModel() {
     /** Why the last import was refused, for as long as nothing replaced or removed the profile. */
     abstract val hydraImportError: StateFlow<String?>
 
+    /** A profile is saved that this app can't read: not used, but listed so the user knows and can remove it. */
+    abstract val hydraProfileUnusable: StateFlow<Boolean>
+
     abstract fun onHydraProfileSelected(uri: Uri)
 
     abstract fun onHydraProfileRemoved()
@@ -256,6 +259,8 @@ class ConnectionViewModelImpl
         override val hydraLocations: StateFlow<List<HydraLocationLine>> = _hydraLocations
         private val _hydraImportError = MutableStateFlow<String?>(null)
         override val hydraImportError: StateFlow<String?> = _hydraImportError
+        private val _hydraProfileUnusable = MutableStateFlow(false)
+        override val hydraProfileUnusable: StateFlow<Boolean> = _hydraProfileUnusable
 
         init {
             loadPortMapItems()
@@ -671,6 +676,7 @@ class ConnectionViewModelImpl
         private suspend fun showHydraProfile(profile: HydraProfile?) {
             _hydraLocations.value = profile?.locationLines(localDbInterface.getDatacentersAsync()).orEmpty()
             _hydraProfile.value = profile
+            _hydraProfileUnusable.value = profile == null && hydraProfileRepository.hasUnusableProfile()
         }
 
         override fun onCleared() {

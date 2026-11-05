@@ -152,6 +152,7 @@ data class ConnectionUiState(
     val hydraProfile: HydraProfile? = null,
     val hydraLocations: List<HydraLocationLine> = emptyList(),
     val hydraImportError: String? = null,
+    val hydraProfileUnusable: Boolean = false,
 )
 
 /**
@@ -184,6 +185,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
     val hydraProfile by viewModel.hydraProfile.collectAsState()
     val hydraLocations by viewModel.hydraLocations.collectAsState()
     val hydraImportError by viewModel.hydraImportError.collectAsState()
+    val hydraProfileUnusable by viewModel.hydraProfileUnusable.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshPreferences()
@@ -215,6 +217,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel<ConnectionVi
             hydraProfile = hydraProfile,
             hydraLocations = hydraLocations,
             hydraImportError = hydraImportError,
+            hydraProfileUnusable = hydraProfileUnusable,
         )
 
     ConnectionContent(
@@ -1011,6 +1014,8 @@ private fun HydraProfileItem(
     actions: ConnectionActions,
 ) {
     val profile = state.hydraProfile
+    // A saved profile that can't be read is listed, with Remove, rather than hidden.
+    val listed = profile != null || state.hydraProfileUnusable
     val filePicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             uri?.let { actions.onHydraProfileSelected(it) }
@@ -1046,15 +1051,15 @@ private fun HydraProfileItem(
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
-                text = stringResource(if (profile == null) R.string.import_button else R.string.hydra_profile_remove),
+                text = stringResource(if (!listed) R.string.import_button else R.string.hydra_profile_remove),
                 style = font14.copy(fontWeight = FontWeight.Normal),
                 color = MaterialTheme.colorScheme.preferencesSubtitleColor,
                 maxLines = 1,
                 modifier =
                     Modifier
-                        .testTag(if (profile == null) "hydra_profile_import" else "hydra_profile_remove")
+                        .testTag(if (!listed) "hydra_profile_import" else "hydra_profile_remove")
                         .clickable {
-                            if (profile == null) {
+                            if (!listed) {
                                 filePicker.launch(arrayOf("*/*"))
                             } else {
                                 actions.onHydraProfileRemoved()
@@ -1073,6 +1078,15 @@ private fun HydraProfileItem(
                 Spacer(modifier = Modifier.height(if (index == 0) 8.dp else 4.dp))
                 HydraLocationText(line)
             }
+        } else if (state.hydraProfileUnusable) {
+            Spacer(modifier = Modifier.height(13.5.dp))
+            Text(
+                text = stringResource(R.string.hydra_profile_not_in_use),
+                style = font14.copy(fontWeight = FontWeight.Normal),
+                color = AppColors.red,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.testTag("hydra_profile_not_in_use"),
+            )
         }
         Spacer(modifier = Modifier.height(13.5.dp))
         Text(
