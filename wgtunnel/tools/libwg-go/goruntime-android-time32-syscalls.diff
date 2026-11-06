@@ -1,0 +1,37 @@
+Subject: [PATCH] runtime: keep the 32-bit time syscalls on Android
+
+osinit picks the time64 futex and timer_settime variants when uname reports
+Linux 5.1 or newer. On Android the seccomp allowlist is set by the platform
+API level rather than by the kernel, and API 26-29 kills the process with
+SIGSYS on a syscall it does not know. A Fire TV Stick (AFTGAZL) pairs a 5.4
+kernel with an Android 9 userspace, so the 32-bit build died in
+runtime.futex_time64 as soon as the Go runtime started.
+
+Drop the time64 syscalls on Android, which is what Go did through 1.24.
+32-bit Android keeps 2038-limited time, as it had before.
+---
+--- a/src/runtime/os_linux32.go	2026-11-06 14:39:54
++++ b/src/runtime/os_linux32.go	2026-11-06 14:40:20
+@@ -7,6 +7,7 @@
+ package runtime
+ 
+ import (
++	"internal/goos"
+ 	"unsafe"
+ )
+ 
+@@ -26,6 +27,14 @@
+ // reaching the probing fallback generally means we are on neither,
+ // and probing is the safest available signal.
+ func configure64bitsTimeOn32BitsArchitectures() {
++	// On Android the seccomp allowlist comes from the platform API level, not
++	// from the kernel, so the version check below does not describe it: Amazon
++	// ships a 5.4 kernel on an Android 9 (API 28) userspace, which answers
++	// GE(5, 1) yes and then kills the process on the first futex_time64.
++	if goos.IsAndroid != 0 {
++		use64bitsTimeOn32bits = false
++		return
++	}
+ 	if kv, ok := getKernelVersion(); ok {
+ 		use64bitsTimeOn32bits = kv.GE(5, 1)
+ 		return
