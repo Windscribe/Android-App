@@ -44,12 +44,18 @@ $(GRADLE_USER_HOME)/caches/golang/$(GO_TARBALL):
 	  { echo "$(GO_TARBALL): checksum mismatch ($$sum)" >&2; exit 1; }; \
 	mv "$@.tmp" "$@"'
 
-$(BUILDDIR)/go-$(GO_VERSION)/.prepared: $(GRADLE_USER_HOME)/caches/golang/$(GO_TARBALL)
+GO_PATCHES := goruntime-boottime-over-monotonic.diff goruntime-android-time32-syscalls.diff
+
+# Re-extracts when a patch is newer than the marker, so editing one does not
+# leave an already-prepared tree carrying the old runtime.
+$(BUILDDIR)/go-$(GO_VERSION)/.prepared: $(GRADLE_USER_HOME)/caches/golang/$(GO_TARBALL) $(GO_PATCHES)
 	mkdir -p "$(dir $@)"
 	flock "$@.lock" -c ' \
-	[ -f "$@" ] && exit 0; \
-	tar -C "$(dir $@)" --strip-components=1 -xzf "$^" && \
-	patch -p1 -f -N -r- -d "$(dir $@)" < goruntime-boottime-over-monotonic.diff && \
+	[ -f "$@" ] && [ -z "$$(find $(GO_PATCHES) -newer "$@")" ] && exit 0; \
+	tar -C "$(dir $@)" --strip-components=1 -xzf "$<" && \
+	for p in $(GO_PATCHES); do \
+	  patch -p1 -f -N -r- -d "$(dir $@)" < "$$p" || exit 1; \
+	done && \
 	touch "$@"'
 # -w drops DWARF. -s is omitted deliberately: it also drops the ELF symbol table,
 # without which a crash here is an unresolvable address and the SYMBOL_TABLE
