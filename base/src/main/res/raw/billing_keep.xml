@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play Billing ships these and reads them by name, not by reference. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/com_android_billingclient_*,@xml/com_android_billingclient_*" />
