@@ -73,10 +73,19 @@ public class OpenVPNThread implements Runnable {
         mNoProcessExitStatus=true;
     }
 
+    /** Priority the openvpn child inherits; matches a foreground app's main thread. */
+    private static final int ENGINE_THREAD_PRIORITY = -10;
+
     @Override
     public void run() {
         try {
             Log.i(TAG, "Starting openvpn");
+            // The child inherits this thread's priority at fork, and it carries every packet.
+            try {
+                android.os.Process.setThreadPriority(ENGINE_THREAD_PRIORITY);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "could not raise openvpn thread priority: " + e.getMessage());
+            }
             startOpenVPNThreadArgs(mArgv);
             Log.i(TAG, "OpenVPN process exited");
         } catch (Exception e) {

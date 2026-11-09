@@ -49,6 +49,13 @@ interface VpnEngine {
     )
 
     /**
+     * Whether the engine can run on the TUN itself rather than a mux socketpair, which skips a
+     * thread handoff per packet. Only safe for an engine that does not assume the TUN can be
+     * replaced underneath it.
+     */
+    fun supportsDirectTun(): Boolean = false
+
+    /**
      * Tears the protocol down. Idempotent, and must not touch the TUN, which outlives every engine.
      *
      * Off the main thread, but a reconnect waits behind it: an engine that cannot shut down within

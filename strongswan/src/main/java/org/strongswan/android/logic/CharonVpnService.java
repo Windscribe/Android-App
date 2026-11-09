@@ -119,6 +119,8 @@ import java.util.SortedSet;
 public abstract class CharonVpnService extends ContextWrapper implements Runnable, VpnStateService.VpnStateListener
 {
 	private static final String TAG = CharonVpnService.class.getSimpleName();
+	/** Priority charon's workers inherit; matches a foreground app's main thread. */
+	private static final int ENGINE_THREAD_PRIORITY = -10;
 	private static final String VPN_SERVICE_ACTION = "android.net.VpnService";
 	public static final String DISCONNECT_ACTION = "org.strongswan.android.CharonVpnService.DISCONNECT";
 	private static final String NOTIFICATION_CHANNEL = "org.strongswan.android.CharonVpnService.VPN_STATE_NOTIFICATION";
@@ -408,6 +410,15 @@ public abstract class CharonVpnService extends ContextWrapper implements Runnabl
 	@Override
 	public void run()
 	{
+		/* charon's worker pool inherits this thread's priority and carries every packet. */
+		try
+		{
+			android.os.Process.setThreadPriority(ENGINE_THREAD_PRIORITY);
+		}
+		catch (final RuntimeException e)
+		{
+			Log.w(TAG, "could not raise charon thread priority: " + e.getMessage());
+		}
 		while (true)
 		{
 			synchronized (this)

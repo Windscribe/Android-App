@@ -62,6 +62,12 @@ public final class WireGuardEngine implements VpnEngine {
         return backend;
     }
 
+    /** wg-go reads its descriptor for the life of the session, and re-attaches on every connect. */
+    @Override
+    public boolean supportsDirectTun() {
+        return true;
+    }
+
     @Override
     public String getId() {
         return WireGuardEngineProfile.PROTOCOL;
