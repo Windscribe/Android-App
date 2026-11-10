@@ -1,0 +1,9 @@
+v4.5(Mobile)
+* Hydra: import a private hydra server profile in Preferences → Connection and send your WireGuard connections through it.
+* New "Require unlock": the Quick Settings tile and the notification can't change the VPN state until the device is unlocked.
+* Faster OpenVPN and IKEv2 on slower devices, with less battery used while the app is in the background.
+* Fixed connecting on older 32-bit devices, where the app could die the moment it started a connection.
+* Fixed a failed connection that could hang and block the device's internet until the watchdog stepped in.
+* Imported OpenVPN configs can no longer load native libraries through provider directives.
+* The server's address no longer appears in the logs you send to support.
+* Smaller download: images are stored as lossless WebP and unused resources are dropped from release builds.
