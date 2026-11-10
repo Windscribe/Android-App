@@ -12,4 +12,5 @@ object FeatureExplainer {
     const val CIRCUMVENT_CENSORSHIP = "https://windscribe.com/features/circumvent-censorship"
     const val NETWORK_OPTIONS = "https://windscribe.com/features/network-options"
     const val IPV6 = "https://windscribe.com/features/ipv6"
+    const val HYDRA = "https://windscribe.com/features/hydra"
 }
