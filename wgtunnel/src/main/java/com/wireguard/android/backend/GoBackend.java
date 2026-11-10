@@ -48,6 +48,8 @@ import androidx.collection.ArraySet;
 @NonNullForAll
 public final class GoBackend implements Backend {
     private static final int DNS_RESOLUTION_RETRIES = 10;
+    /** Priority the Go runtime's threads inherit; matches a foreground app's main thread. */
+    private static final int ENGINE_THREAD_PRIORITY = -10;
     private static final String TAG = "WireGuard/GoBackend";
     private final Context context;
     @Nullable private Config currentConfig;
@@ -78,7 +80,9 @@ public final class GoBackend implements Backend {
      * @param context An Android {@link Context}
      */
     public GoBackend(final Context context) {
-        loadLibrary(context);
+        // Go's threads inherit the priority of whichever thread first calls into it, and that is a
+        // shared dispatcher here. Raise for the call, restore after.
+        runAtEnginePriority(() -> loadLibrary(context));
         this.context = context;
         // Diagnostics only: a failure must not block a tunnel.
         if (wgSetCrashOutput() != 0)
@@ -93,6 +97,29 @@ public final class GoBackend implements Backend {
      */
     public static void loadLibrary(final Context context) {
         SharedLibraryLoader.loadSharedLibrary(context, "wg-go");
+    }
+
+    /**
+     * Runs [body] at {@link #ENGINE_THREAD_PRIORITY}, then restores. Threads Go spawns during the
+     * call inherit it, and later ones inherit from those.
+     */
+    private static void runAtEnginePriority(final Runnable body) {
+        final int tid = android.os.Process.myTid();
+        int previous = android.os.Process.THREAD_PRIORITY_DEFAULT;
+        try {
+            previous = android.os.Process.getThreadPriority(tid);
+            android.os.Process.setThreadPriority(tid, ENGINE_THREAD_PRIORITY);
+        } catch (final RuntimeException e) {
+            Log.w(TAG, "could not raise engine thread priority: " + e.getMessage());
+        }
+        try {
+            body.run();
+        } finally {
+            try {
+                android.os.Process.setThreadPriority(tid, previous);
+            } catch (final RuntimeException ignored) {
+            }
+        }
     }
 
     @Nullable private static native String wgGetConfig(int handle);
@@ -352,7 +379,11 @@ public final class GoBackend implements Backend {
                 throw new BackendException(Reason.TUN_CREATION_ERROR);
 
             Log.d(TAG, "Go backend " + wgVersion());
-            currentTunnelHandle = wgTurnOn(tunnel.getName(), tunFd, goConfig, tunHandle.isCustomTun());
+            // On a reconnect the library is already loaded; the workers are built here.
+            final int[] handleOut = new int[1];
+            runAtEnginePriority(() ->
+                    handleOut[0] = wgTurnOn(tunnel.getName(), tunFd, goConfig, tunHandle.isCustomTun()));
+            currentTunnelHandle = handleOut[0];
 
             if (currentTunnelHandle < 0)
                 throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, currentTunnelHandle);

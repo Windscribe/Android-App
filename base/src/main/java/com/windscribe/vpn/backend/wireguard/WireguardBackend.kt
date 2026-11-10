@@ -4,6 +4,7 @@
 
 package com.windscribe.vpn.backend.wireguard
 
+import com.windscribe.common.tunnel.PacketMux
 import com.windscribe.common.tunnel.TunnelManager
 import com.windscribe.vpn.R
 import com.windscribe.vpn.Windscribe.Companion.appContext
@@ -107,11 +108,22 @@ class WireguardBackend
                 getPinnedIpForSelectedCity = { getPinnedIpForSelectedCity() },
             )
 
+        /**
+         * While the mux is bypassed it sees no plaintext, so its counters would read as a dead
+         * tunnel. wg-go's own stand in; see [PacketMux.Traffic.fromEngineCounters].
+         */
+        private fun trafficForMonitor(): PacketMux.Traffic? =
+            if (tunnelManager.isBypassed()) {
+                peerStats()?.let { PacketMux.Traffic.fromEngineCounters(it.txBytes, it.rxBytes) }
+            } else {
+                tunnelManager.traffic()
+            }
+
         private val trafficMonitor =
             TunnelTrafficMonitor(
                 scope = scope,
                 deviceStateManager = deviceStateManager,
-                traffic = { tunnelManager.traffic() },
+                traffic = { trafficForMonitor() },
                 peerStats = { peerStats() },
                 onBrokenTunnel = {
                     disconnect(

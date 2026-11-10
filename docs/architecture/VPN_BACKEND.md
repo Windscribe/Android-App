@@ -13,8 +13,10 @@ Read §1 and §2 first. Everything after that is detail on one of the pieces the
 attach to it and detach from it.**
 
 `WindscribeVpnService` is the only `android.net.VpnService` in the app. WireGuard, OpenVPN and IKEv2
-are `VpnEngine` implementations behind `PacketMux`. Switching protocol detaches one engine and
-attaches another; the interface itself never closes.
+are `VpnEngine` implementations behind `PacketMux`, except that an engine which declares
+`supportsDirectTun()` and needs no DNS interception is handed the TUN itself — see
+[Packet path](PACKET_PATH.md). Switching protocol detaches one engine and attaches another; the
+interface itself never closes.
 
 Because the interface outlives any single connection attempt, it can be **held** — kept established
 with no engine behind it. A held interface still captures every packet it is configured to capture and
@@ -62,7 +64,7 @@ flowchart TB
 | `WindscribeVpnService` | `:base` | The only `VpnService`. Owns the TUN, the foreground notification, and the service lifecycle. |
 | `VpnServiceGate` | `:base` | Holds the running service so callers can `await()` one. Starting a service is asynchronous; only the service can call `establish()`. |
 | `TunnelManager` | `:common` | Attaches and detaches engines, decides when the interface is built, replaced, held or released. |
-| `PacketMux` | `:common` | Moves packets between the TUN fd and the attached engine's fd. `RUNNING` or `DROP`. |
+| `PacketMux` | `:common` | Moves packets between the TUN fd and the attached engine's fd, unless the engine took the TUN directly. `RUNNING` or `DROP`. |
 | `VpnEngine` | `:common` | One protocol. `start(profile, fd)` / `stop()`. |
 | `WindVpnController` | `:base` | Orchestration: what to connect to, in what order, and when to give up. |
 | `AutoConnectionManager` | `:base` | The failover walk across protocols. |
@@ -412,6 +414,10 @@ whether the account lapsed, the node died or the network moved.
 `PacketMux` counts plaintext packets in both directions at the TUN boundary,
 `TunnelManager.traffic()` exposes a reading, and the monitor samples every 5 s. DNS the stage answered
 locally is counted in neither direction, and wg keepalives never reach the TUN at all.
+
+While an engine holds the TUN directly the mux sees no plaintext, so `WireguardBackend` substitutes
+wg-go's own counters. Those include keepalives, so an idle tunnel reads as carrying rather than
+silent — it cannot produce a false `BrokenTunnel`.
 
 The measurement is a **silence streak** — time since the last packet that came back, carrying the
 egress spent since. Egress is context, never a condition: a break decays to nothing within two
