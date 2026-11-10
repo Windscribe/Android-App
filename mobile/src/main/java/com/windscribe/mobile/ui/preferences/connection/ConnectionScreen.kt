@@ -1089,12 +1089,7 @@ private fun HydraProfileItem(
             )
         }
         Spacer(modifier = Modifier.height(13.5.dp))
-        Text(
-            text = stringResource(R.string.hydra_profile_explainer),
-            style = font14.copy(fontWeight = FontWeight.Normal),
-            color = MaterialTheme.colorScheme.preferencesSubtitleColor,
-            textAlign = TextAlign.Start,
-        )
+        DescriptionWithLearnMore(stringResource(R.string.hydra_profile_explainer), FeatureExplainer.HYDRA)
         state.hydraImportError?.let { error ->
             Spacer(modifier = Modifier.height(8.dp))
             Text(
