@@ -1,0 +1,7 @@
+v4.5(TV)
+* Faster OpenVPN and IKEv2, with less CPU used while the app is in the background.
+* Fixed connecting on 32-bit devices such as the Fire TV Stick, where the app could die the moment it started a connection.
+* Fixed a failed connection that could hang and block the device's internet until the watchdog stepped in.
+* Imported OpenVPN configs can no longer load native libraries through provider directives.
+* The server's address no longer appears in the logs you send to support.
+* Smaller download: images are stored as lossless WebP and unused resources are dropped from release builds.
