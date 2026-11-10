@@ -644,6 +644,8 @@ public final class PacketMux {
         // The pump's own, so closing them touches neither the TUN nor the engine's end.
         ParcelFileDescriptor srcDup = null;
         ParcelFileDescriptor dstDup = null;
+        /** Source hung up with nothing left; park until the epoch brings another. */
+        boolean deadSource = false;
         int srcRaw = -1;
         int dstRaw = -1;
 
@@ -669,6 +671,7 @@ public final class PacketMux {
                 dstDup = null;
                 srcRaw = -1;
                 dstRaw = -1;
+                deadSource = false;
                 CountDownLatch ack = quiesceLatch;
                 if (ack != null) {
                     ack.countDown();
@@ -678,7 +681,7 @@ public final class PacketMux {
             FileDescriptor src = dir == Direction.EGRESS ? s.tun : s.engine;
             FileDescriptor dst = dir == Direction.EGRESS ? s.engine : s.tun;
 
-            if (src == null) {
+            if (src == null || deadSource) {
                 // Nothing to read from in this epoch. Park on the wakeup pipe only.
                 pfds = new StructPollfd[]{wakePfd};
                 int ready = pollInterruptibly(pfds, 200);
@@ -702,14 +705,15 @@ public final class PacketMux {
                 drainWakeup(wakeupRead);
                 continue; // re-read the snapshot before touching any descriptor
             }
-            // poll() reports POLLNVAL on a closed descriptor immediately and forever, so falling
-            // through to continue is a hot loop. The descriptor only changes with the epoch, which
-            // arrives on the wakeup pipe.
-            if ((srcPfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
-                log.warn(dir + " pump source is gone (revents=" + srcPfd.revents + "); stopping it");
-                return;
-            }
+            // A hung-up source still delivers what is already buffered, so POLLIN wins over
+            // POLLHUP. Only once it has nothing left does the descriptor become dead.
             if ((srcPfd.revents & POLLIN) == 0) {
+                if ((srcPfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
+                    // poll() reports these immediately and forever, so re-polling is a hot loop.
+                    // The pump outlives the engine, so park until the epoch brings a new descriptor
+                    // rather than exiting -- a dead pump can never acknowledge a quiesce.
+                    deadSource = true;
+                }
                 continue;
             }
 
