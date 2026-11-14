@@ -8,6 +8,8 @@ package main
 // #cgo LDFLAGS: -llog
 // #include <android/log.h>
 // int wgStartCrashReader(int pipe_fd);
+// void wgAbortMsgFirstLineOnly(int enabled);
+// void wgNativeAbortProbe(void);
 import "C"
 
 import (
@@ -86,4 +88,24 @@ func wgSetCrashOutput() int32 {
 	}
 
 	return 0
+}
+
+// wgCrashProbe kills the process one of three ways, each with a distinct
+// WS_CRASH_PROBE_* marker, to measure which abort-message shapes survive into
+// Play vitals: 1 is a Go panic with the full report (what wild crashes produce
+// today), 2 the same panic with the message cut at the header line, 3 a plain
+// native abort with a single-line message - the shape vitals is known to show.
+//
+//export wgCrashProbe
+func wgCrashProbe(mode int32) {
+	wgSetCrashOutput()
+	switch mode {
+	case 1:
+		panic("WS_CRASH_PROBE_A go panic, full report abort message")
+	case 2:
+		C.wgAbortMsgFirstLineOnly(1)
+		panic("WS_CRASH_PROBE_B go panic, first line abort message")
+	case 3:
+		C.wgNativeAbortProbe()
+	}
 }

@@ -16,8 +16,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +35,9 @@ import com.windscribe.mobile.ui.theme.font16
 import com.windscribe.mobile.ui.theme.primaryTextColor
 import com.windscribe.vpn.R
 import com.windscribe.vpn.constants.NetworkKeyConstants
+import com.windscribe.vpn.mocklocation.MockLocationManager.Companion.isDevModeOn
+import com.wireguard.android.backend.GoBackend
+import kotlin.concurrent.thread
 
 @Composable
 fun AboutScreen() {
@@ -60,6 +65,44 @@ fun AboutScreen() {
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
+            CrashProbeItems()
+        }
+    }
+}
+
+// Crash-probe experiment: each row kills the process with a distinct
+// WS_CRASH_PROBE_* marker to measure which abort-message shapes survive into
+// Play vitals. Dev-mode only; remove once the experiment has its answer.
+@Composable
+private fun CrashProbeItems() {
+    val context = LocalContext.current
+    val devModeOn = remember { isDevModeOn(context) }
+    if (!devModeOn) return
+    val probes =
+        listOf(
+            "Crash test A — Go panic, full report" to 1,
+            "Crash test B — Go panic, first line" to 2,
+            "Crash test C — native abort" to 3,
+        )
+    probes.forEach { (label, mode) ->
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.primaryTextColor.copy(alpha = 0.05f),
+                    shape = RoundedCornerShape(size = 12.dp),
+                ).hapticClickable {
+                    thread { GoBackend.crashProbe(context, mode) }
+                }.padding(start = 14.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                style = font16.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.primaryTextColor,
+            )
         }
     }
 }

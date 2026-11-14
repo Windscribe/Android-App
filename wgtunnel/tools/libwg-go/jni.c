@@ -15,6 +15,7 @@ extern int wgGetSocketV6(int handle);
 extern char *wgGetConfig(int handle);
 extern char *wgVersion();
 extern int wgSetCrashOutput();
+extern void wgCrashProbe(int mode);
 
 JNIEXPORT jint JNICALL Java_com_wireguard_android_backend_GoBackend_wgTurnOn(JNIEnv *env, jclass c, jstring ifname, jint tun_fd, jstring settings, jboolean customTun)
 {
@@ -63,6 +64,11 @@ JNIEXPORT jstring JNICALL Java_com_wireguard_android_backend_GoBackend_wgGetConf
 JNIEXPORT jint JNICALL Java_com_wireguard_android_backend_GoBackend_wgSetCrashOutput(JNIEnv *env, jclass c)
 {
 	return wgSetCrashOutput();
+}
+
+JNIEXPORT void JNICALL Java_com_wireguard_android_backend_GoBackend_wgCrashProbe(JNIEnv *env, jclass c, jint mode)
+{
+	wgCrashProbe(mode);
 }
 
 JNIEXPORT jstring JNICALL Java_com_wireguard_android_backend_GoBackend_wgVersion(JNIEnv *env, jclass c)

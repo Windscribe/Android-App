@@ -30,6 +30,9 @@ static struct sigaction previous_sigabrt;
 /* Set once the runtime has raised, which it only does after writing the whole
  * report - so it doubles as "no more output is coming". */
 static volatile sig_atomic_t runtime_raised;
+/* Crash-probe experiment: Play vitals may drop multi-line abort messages, so
+ * optionally keep only the "panic:" / "fatal error:" header. */
+static volatile sig_atomic_t first_line_only;
 static char abort_msg[ABORT_MSG_CAPACITY];
 static size_t abort_msg_len;
 static int crash_pipe_fd;
@@ -93,6 +96,12 @@ static void *crash_reader(void *unused)
 			break;
 	}
 
+	if (first_line_only) {
+		char *nl = strchr(abort_msg, '\n');
+
+		if (nl)
+			*nl = '\0';
+	}
 	android_set_abort_message(abort_msg);
 
 	/* Normal thread context, handler removed first: an abort() from inside a signal
@@ -134,6 +143,22 @@ static void await_drain_then_die(int sig, siginfo_t *info, void *ctx)
 	/* The drain never got there; die without a message rather than hang. */
 	sigaction(SIGABRT, &previous_sigabrt, NULL);
 	raise(SIGABRT);
+}
+
+void wgAbortMsgFirstLineOnly(int enabled)
+{
+	first_line_only = enabled;
+}
+
+/* Control arm of the crash probe: a plain single-line abort message with the Go
+ * runtime uninvolved - the shape Play vitals is known to display. The handoff
+ * handler is removed first so this abort is not delayed waiting for a Go report
+ * that will never come. */
+void wgNativeAbortProbe(void)
+{
+	sigaction(SIGABRT, &previous_sigabrt, NULL);
+	android_set_abort_message("WS_CRASH_PROBE_C native abort message");
+	abort();
 }
 
 /* Takes ownership of pipe_fd, which is deliberately never closed: a broken pipe
