@@ -65,45 +65,36 @@ fun AboutScreen() {
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
-            CrashProbeItems()
+            CrashProbeItem()
         }
     }
 }
 
-// Crash-probe experiment: each row kills the process with a distinct
-// WS_CRASH_PROBE_* marker to measure which abort-message shapes survive into
-// Play vitals. Dev-mode only; remove once the experiment has its answer.
+// Dev-mode crash test: kills the process with a WS_CRASH_PROBE marked Go panic to
+// verify the crash funnel's summary line survives into Play vitals.
 @Composable
-private fun CrashProbeItems() {
+private fun CrashProbeItem() {
     val context = LocalContext.current
     val devModeOn = remember { isDevModeOn(context) }
     if (!devModeOn) return
-    val probes =
-        listOf(
-            "Crash test A — Go panic, full report" to 1,
-            "Crash test B — Go panic, first line" to 2,
-            "Crash test C — native abort" to 3,
+    Spacer(modifier = Modifier.height(12.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(
+                color = MaterialTheme.colorScheme.primaryTextColor.copy(alpha = 0.05f),
+                shape = RoundedCornerShape(size = 12.dp),
+            ).hapticClickable {
+                thread { GoBackend.crashProbe(context) }
+            }.padding(start = 14.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Crash test — Go panic",
+            style = font16.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.primaryTextColor,
         )
-    probes.forEach { (label, mode) ->
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.primaryTextColor.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(size = 12.dp),
-                ).hapticClickable {
-                    thread { GoBackend.crashProbe(context, mode) }
-                }.padding(start = 14.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                label,
-                style = font16.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primaryTextColor,
-            )
-        }
     }
 }
 

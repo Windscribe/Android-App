@@ -8,8 +8,6 @@ package main
 // #cgo LDFLAGS: -llog
 // #include <android/log.h>
 // int wgStartCrashReader(int pipe_fd);
-// void wgAbortMsgFirstLineOnly(int enabled);
-// void wgNativeAbortProbe(void);
 import "C"
 
 import (
@@ -34,16 +32,16 @@ func logCrash(format string, args ...interface{}) {
 	}.Printf(format, args...)
 }
 
-// wgSetCrashOutput routes the Go runtime's fatal error line into the process
-// abort message, where debuggerd puts it in the tombstone and the Play Console
-// displays it. By default it goes only to logcat, which a crash report cannot
-// reach, so every fatal error in this library arrives as the same single frame in
-// runtime.raise with no way to tell them apart.
+// wgSetCrashOutput routes the Go runtime's crash report into the process abort
+// message, where debuggerd puts it in the tombstone. By default it goes only to
+// logcat, which a crash report cannot reach, so every fatal error in this library
+// arrives in the Play Console as the same single frame in runtime.raise with no
+// way to tell them apart.
 //
-// Only the "panic:" / "fatal error:" line gets here. gwrite reaches logcat via
-// write_err_android.go's writeErr, which never calls writeErrData and so never
-// reaches this pipe; the header arrives through writeErrStr. That line is what
-// identifies the crash - the goroutine stack stays in logcat.
+// The whole report arrives here: write_err_android.go's writeErr mirrors
+// everything it logs into writeErrData, which copies to the crash fd. Play
+// vitals keeps only the abort message's first line, so crash.c prepends a
+// summary line naming the report header and the crashing frame.
 //
 // Returns 0 on success or if already installed, -1 otherwise.
 //
@@ -90,22 +88,12 @@ func wgSetCrashOutput() int32 {
 	return 0
 }
 
-// wgCrashProbe kills the process one of three ways, each with a distinct
-// WS_CRASH_PROBE_* marker, to measure which abort-message shapes survive into
-// Play vitals: 1 is a Go panic with the full report (what wild crashes produce
-// today), 2 the same panic with the message cut at the header line, 3 a plain
-// native abort with a single-line message - the shape vitals is known to show.
+// wgCrashProbe kills the process with a WS_CRASH_PROBE-marked Go panic to verify
+// end to end that the crash funnel's summary line survives into Play vitals.
+// Dev-mode diagnostics only.
 //
 //export wgCrashProbe
-func wgCrashProbe(mode int32) {
+func wgCrashProbe() {
 	wgSetCrashOutput()
-	switch mode {
-	case 1:
-		panic("WS_CRASH_PROBE_A go panic, full report abort message")
-	case 2:
-		C.wgAbortMsgFirstLineOnly(1)
-		panic("WS_CRASH_PROBE_B go panic, first line abort message")
-	case 3:
-		C.wgNativeAbortProbe()
-	}
+	panic("WS_CRASH_PROBE go panic")
 }

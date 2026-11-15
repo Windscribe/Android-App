@@ -141,16 +141,15 @@ public final class GoBackend implements Backend {
      */
     private static native int wgSetCrashOutput();
 
-    private static native void wgCrashProbe(int mode);
+    private static native void wgCrashProbe();
 
     /**
-     * Kills the process with a WS_CRASH_PROBE_* marked crash to measure which abort-message
-     * shapes survive into Play vitals: 1 Go panic with the full report, 2 Go panic cut at the
-     * header line, 3 plain native abort with a single-line message. Dev-mode diagnostics only.
+     * Kills the process with a WS_CRASH_PROBE marked Go panic to verify end to end that the
+     * crash funnel's summary line survives into Play vitals. Dev-mode diagnostics only.
      */
-    public static void crashProbe(final Context context, final int mode) {
+    public static void crashProbe(final Context context) {
         loadLibrary(context);
-        wgCrashProbe(mode);
+        wgCrashProbe();
     }
 
     /**
