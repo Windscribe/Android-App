@@ -87,13 +87,3 @@ func wgSetCrashOutput() int32 {
 
 	return 0
 }
-
-// wgCrashProbe kills the process with a WS_CRASH_PROBE-marked Go panic to verify
-// end to end that the crash funnel's summary line survives into Play vitals.
-// Dev-mode diagnostics only.
-//
-//export wgCrashProbe
-func wgCrashProbe() {
-	wgSetCrashOutput()
-	panic("WS_CRASH_PROBE go panic")
-}

@@ -84,9 +84,6 @@ public final class GoBackend implements Backend {
         // shared dispatcher here. Raise for the call, restore after.
         runAtEnginePriority(() -> loadLibrary(context));
         this.context = context;
-        // Diagnostics only: a failure must not block a tunnel.
-        if (wgSetCrashOutput() != 0)
-            Log.w(TAG, "Could not install Go crash output");
     }
 
     /**
@@ -97,6 +94,10 @@ public final class GoBackend implements Backend {
      */
     public static void loadLibrary(final Context context) {
         SharedLibraryLoader.loadSharedLibrary(context, "wg-go");
+        // Here rather than in the constructor: ctrld and wstunnel load the library without ever
+        // constructing a GoBackend. Diagnostics only - a failure must not block the caller.
+        if (wgSetCrashOutput() != 0)
+            Log.w(TAG, "Could not install Go crash output");
     }
 
     /**
@@ -140,17 +141,6 @@ public final class GoBackend implements Backend {
      * error reports identically: one frame in runtime.raise, with the reason only in logcat.
      */
     private static native int wgSetCrashOutput();
-
-    private static native void wgCrashProbe();
-
-    /**
-     * Kills the process with a WS_CRASH_PROBE marked Go panic to verify end to end that the
-     * crash funnel's summary line survives into Play vitals. Dev-mode diagnostics only.
-     */
-    public static void crashProbe(final Context context) {
-        loadLibrary(context);
-        wgCrashProbe();
-    }
 
     /**
      * Method to get the names of running tunnels.
