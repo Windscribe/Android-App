@@ -383,17 +383,17 @@ PlayStoreInternal:
     reports:
       dotenv: build.env
 
-# Public APK release to Nexus (tag-triggered).
+# Public APK release to Nexus (tag-triggered). Skipped for DEV=true pipelines —
+# those builds have no business on the public Nexus server.
 NexusPublic:
   extends: .build_with_version
   stage: Deploy
-  only:
-    - tags
-  except:
-    - branches
+  rules:
+    - if: '$DEV == "true"'
+      when: never
+    - if: '$CI_COMMIT_TAG'
 
   script:
-    - if [ "$DEV" == "true" ]; then NEXUS_SERVER=$NEXUS_SERVER_PRIVATE; fi
     - echo "VERSION_NAME=$VERSION_NAME" >> build.env
     - export DIRECTORY=${VERSION_NAME}
     - echo $NEXUS_SERVER
