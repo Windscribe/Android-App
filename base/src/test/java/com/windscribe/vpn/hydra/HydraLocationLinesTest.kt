@@ -5,6 +5,8 @@
 package com.windscribe.vpn.hydra
 
 import com.windscribe.vpn.serverlist.entity.Datacenter
+import com.windscribe.vpn.serverlist.entity.NodeStatic
+import com.windscribe.vpn.serverlist.entity.StaticRegion
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.w3c.dom.Element
@@ -32,6 +34,28 @@ class HydraLocationLinesTest {
         this.nickName = nickName
     }
 
+    /** The user's static IPs: Toronto's and Montreal's, each on its own server. */
+    private val staticRegions =
+        listOf(
+            staticRegion("Toronto", "198.51.100.20", server = "198.51.100.7"),
+            staticRegion("Montreal", "198.51.100.21", server = "198.51.100.8"),
+        )
+
+    private fun staticRegion(
+        cityName: String,
+        staticIp: String,
+        server: String,
+    ) = StaticRegion().apply {
+        this.cityName = cityName
+        this.staticIp = staticIp
+        nodeStatic = NodeStatic(ip3 = server)
+    }
+
+    private fun staticIp(
+        server: String,
+        entryPort: Int = 8443,
+    ) = HydraStaticIp(server, 443, "203.0.113.5", entryPort)
+
     private fun front(
         datacenterId: Int,
         location: String = "",
@@ -52,6 +76,12 @@ class HydraLocationLinesTest {
                         line.listing.name
                     } else {
                         string("hydra_profile_front_not_in_server_list").format(Locale.US, line.listing.name)
+                    }
+                is HydraLocationLine.StaticIp ->
+                    if (line.inStaticIps) {
+                        line.name
+                    } else {
+                        string("hydra_profile_static_ip_not_in_static_ips").format(Locale.US, line.name)
                     }
                 is HydraLocationLine.More -> plural("hydra_profile_more_locations", line.count).format(Locale.US, line.count)
                 is HydraLocationLine.Hint ->
@@ -94,7 +124,7 @@ class HydraLocationLinesTest {
     fun `one front is named and asked for in the singular`() {
         assertEquals(
             listOf("Toronto The 6", "Select this location to connect through your hydra server."),
-            english(profile(1).locationLines(datacenters)),
+            english(profile(1).locationLines(datacenters, staticRegions)),
         )
     }
 
@@ -107,7 +137,7 @@ class HydraLocationLinesTest {
                 "Vancouver Granville",
                 "Select one of these locations to connect through your hydra server.",
             ),
-            english(profile(1, 2, 3).locationLines(datacenters)),
+            english(profile(1, 2, 3).locationLines(datacenters, staticRegions)),
         )
     }
 
@@ -121,7 +151,7 @@ class HydraLocationLinesTest {
                 "+1 more location",
                 "Select one of these locations to connect through your hydra server.",
             ),
-            english(profile(1, 2, 3, 4).locationLines(datacenters)),
+            english(profile(1, 2, 3, 4).locationLines(datacenters, staticRegions)),
         )
     }
 
@@ -135,13 +165,13 @@ class HydraLocationLinesTest {
                 "+2 more locations",
                 "Select one of these locations to connect through your hydra server.",
             ),
-            english(profile(5, 1, 4, 2, 3).locationLines(datacenters)),
+            english(profile(5, 1, 4, 2, 3).locationLines(datacenters, staticRegions)),
         )
     }
 
     @Test
     fun `a profile for all locations says so and nothing else`() {
-        val lines = profile(1, 2, 3, 4, 5, all = true).locationLines(datacenters)
+        val lines = profile(1, 2, 3, 4, 5, all = true).locationLines(datacenters, staticRegions)
 
         assertEquals(listOf(HydraLocationLine.All), lines)
         assertEquals(listOf("All locations"), english(lines))
@@ -158,15 +188,103 @@ class HydraLocationLinesTest {
                 "dc-8-wg.example (not in the server list)",
                 "Select one of these locations to connect through your hydra server.",
             ),
-            english(profile.locationLines(datacenters)),
+            english(profile.locationLines(datacenters, staticRegions)),
         )
     }
 
     @Test
     fun `the hint comes last, singular for one front only`() {
-        assertEquals(HydraLocationLine.Hint(single = true), profile(1).locationLines(datacenters).last())
+        assertEquals(HydraLocationLine.Hint(single = true), profile(1).locationLines(datacenters, staticRegions).last())
         for (fronts in listOf(intArrayOf(1, 2), intArrayOf(1, 2, 3, 4, 5))) {
-            assertEquals(HydraLocationLine.Hint(single = false), profile(*fronts).locationLines(datacenters).last())
+            assertEquals(HydraLocationLine.Hint(single = false), profile(*fronts).locationLines(datacenters, staticRegions).last())
         }
+    }
+
+    @Test
+    fun `a static IP is named as the static IP list names it, after the fronts`() {
+        val profile = HydraProfile("my-server", "", listOf(front(1)), staticIps = listOf(staticIp("198.51.100.8")))
+
+        assertEquals(
+            listOf(
+                "Toronto The 6",
+                "Montreal 198.51.100.21",
+                "Select one of these locations to connect through your hydra server.",
+            ),
+            english(profile.locationLines(datacenters, staticRegions)),
+        )
+    }
+
+    @Test
+    fun `a static IP the user doesn't have goes by its server, marked`() {
+        val profile = HydraProfile("my-server", "", emptyList(), staticIps = listOf(staticIp("198.51.100.9")))
+
+        assertEquals(
+            listOf(
+                "198.51.100.9 (not in your static IPs)",
+                "Select this location to connect through your hydra server.",
+            ),
+            english(profile.locationLines(datacenters, staticRegions)),
+        )
+        assertEquals(
+            listOf("198.51.100.9 (not in your static IPs)", "Select this location to connect through your hydra server."),
+            english(profile.locationLines(datacenters, emptyList())),
+        )
+    }
+
+    @Test
+    fun `static IPs count toward the names shown and the locations left`() {
+        val profile =
+            HydraProfile(
+                "my-server",
+                "",
+                listOf(front(1), front(2)),
+                staticIps = listOf(staticIp("198.51.100.7", 8443), staticIp("198.51.100.8", 8444), staticIp("198.51.100.9", 8445)),
+            )
+
+        assertEquals(
+            listOf(
+                "Toronto The 6",
+                "Montreal Bagel Poutine",
+                "Toronto 198.51.100.20",
+                "+2 more locations",
+                "Select one of these locations to connect through your hydra server.",
+            ),
+            english(profile.locationLines(datacenters, staticRegions)),
+        )
+    }
+
+    @Test
+    fun `each of the user's static IPs on a mapped server is listed`() {
+        val profile = HydraProfile("my-server", "", emptyList(), staticIps = listOf(staticIp("198.51.100.7")))
+        val sameServer = staticRegions + staticRegion("Toronto", "198.51.100.22", server = "198.51.100.7")
+
+        assertEquals(
+            listOf(
+                "Toronto 198.51.100.20",
+                "Toronto 198.51.100.22",
+                "Select one of these locations to connect through your hydra server.",
+            ),
+            english(profile.locationLines(datacenters, sameServer)),
+        )
+    }
+
+    @Test
+    fun `a profile for all locations still names its static IPs, which all does not cover`() {
+        val profile = HydraProfile("my-server", "", listOf(front(1), front(2)), all = true, staticIps = listOf(staticIp("198.51.100.7")))
+
+        assertEquals(
+            listOf("All locations", "Toronto 198.51.100.20"),
+            english(profile.locationLines(datacenters, staticRegions)),
+        )
+    }
+
+    @Test
+    fun `a profile for all locations with no fronts lists its static IPs, not all locations`() {
+        val profile = HydraProfile("my-server", "", emptyList(), all = true, staticIps = listOf(staticIp("198.51.100.7")))
+
+        assertEquals(
+            listOf("Toronto 198.51.100.20", "Select this location to connect through your hydra server."),
+            english(profile.locationLines(datacenters, staticRegions)),
+        )
     }
 }

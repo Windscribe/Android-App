@@ -697,6 +697,7 @@ last chosen location.</string>
     <string name="hydra_profile_explainer">Connect to Windscribe through a private hydra server. Applies to WireGuard.</string>
     <string name="hydra_profile_remove">Remove</string>
     <string name="hydra_profile_front_not_in_server_list">%1$s (not in the server list)</string>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (not in your static IPs)</string>
     <string name="hydra_profile_all_locations">All locations</string>
     <plurals name="hydra_profile_more_locations">
         <item quantity="one">+%d more location</item>
