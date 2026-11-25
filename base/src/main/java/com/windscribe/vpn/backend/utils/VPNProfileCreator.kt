@@ -34,7 +34,7 @@ import com.windscribe.vpn.commonutils.WindUtilities.ConfigType.WIRE_GUARD
 import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_INVALID_DNS_ADDRESS
 import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_VALID_CONFIG_NOT_FOUND
 import com.windscribe.vpn.exceptions.InvalidVPNConfigException
-import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.HydraEntry
 import com.windscribe.vpn.hydra.wireGuardPeerEndpoint
 import com.windscribe.vpn.model.OpenVPNConnectionInfo
 import com.windscribe.vpn.repository.CallResult
@@ -595,14 +595,15 @@ class VPNProfileCreator
                 }
 
         /**
-         * @param hydraFront the front for this node's datacenter. Its entry replaces the peer endpoint;
-         * the key, Amnezia params and `WgConfigs/init` stay the node's own.
+         * @param hydraEntry the hydra entry for this node: the front for its datacenter, or the static IP
+         * entry for its server. Its address replaces the peer endpoint; the key, Amnezia params and
+         * `WgConfigs/init` stay the node's own.
          */
         suspend fun createVpnProfileFromWireGuardProfile(
             lastSelectedLocation: LastSelectedLocation,
             vpnParameters: VPNParameters,
             config: ProtocolInformation,
-            hydraFront: HydraFront? = null,
+            hydraEntry: HydraEntry? = null,
         ): String {
             val builder = Config.Builder()
             when (
@@ -617,13 +618,13 @@ class VPNProfileCreator
                 is CallResult.Success<WgRemoteParams> -> {
                     val anInterface = createWireGuardInterface(remoteParamsResponse.data)
                     builder.setInterface(anInterface)
-                    if (hydraFront != null) {
-                        logger.info("Selected hydra entry ${hydraFront.redactedEntryEndpoint} for ${hydraFront.datacenter}")
+                    if (hydraEntry != null) {
+                        logger.info("Selected hydra entry ${hydraEntry.redactedEntryEndpoint} for ${hydraEntry.target}")
                     }
                     val peer =
                         createWireGuardPeer(
                             remoteParamsResponse.data,
-                            wireGuardPeerEndpoint(hydraFront, vpnParameters.stealthIp, config.port),
+                            wireGuardPeerEndpoint(hydraEntry, vpnParameters.stealthIp, config.port),
                         )
                     builder.addPeer(peer)
 

@@ -48,7 +48,7 @@ class HydraProfileRepository
         fun import(raw: String): HydraProfile {
             val parsed = HydraProfile.parse(raw)
             preferencesHelper.hydraProfileJson = raw
-            logger.info("Imported a hydra profile with ${parsed.fronts.size} front(s).")
+            logger.info("Imported a hydra profile with ${parsed.fronts.size} front(s) and ${parsed.staticIps.size} static IP(s).")
             return parsed
         }
 

@@ -5,6 +5,8 @@
 package com.windscribe.vpn.hydra
 
 import com.windscribe.vpn.serverlist.entity.Datacenter
+import com.windscribe.vpn.serverlist.entity.NodeStatic
+import com.windscribe.vpn.serverlist.entity.StaticRegion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,6 +51,20 @@ class HydraProfileTest {
           "fronts": [$fronts]$extra
         }
         """.trimIndent()
+
+    private fun staticIp(
+        server: String = "198.51.100.7",
+        entryIp: String = "203.0.113.5",
+        entryPort: String = "8443",
+        exitPort: String = "443",
+        extra: String = "",
+    ): String = """{"server": "$server", "exit_port": $exitPort, "entry_ip": "$entryIp", "entry_port": $entryPort$extra}"""
+
+    /** A version 3 profile, which may map static IPs. */
+    private fun profile3(
+        fronts: String = front(),
+        staticIps: String? = staticIp(),
+    ): String = profile(fronts, version = "3", extra = staticIps?.let { ",\n\"static_ips\": [$it]" }.orEmpty())
 
     private fun rejection(raw: String): String = assertThrows(HydraProfileException::class.java) { HydraProfile.parse(raw) }.message!!
 
@@ -220,7 +236,8 @@ class HydraProfileTest {
             "unsupported profile kind \"windscribe.other\"",
             rejection(profile(kind = "\"windscribe.other\"")),
         )
-        assertEquals("unsupported profile version 3", rejection(profile(version = "3")))
+        assertEquals("unsupported profile version 4", rejection(profile(version = "4")))
+        assertEquals("unsupported profile version 4", rejection(profile3().replace("\"version\": 3", "\"version\": 4")))
     }
 
     @Test
@@ -362,5 +379,210 @@ class HydraProfileTest {
 
         assertEquals("203.0.113.5:51820", wireGuardPeerEndpoint(front, "198.51.100.10", "443"))
         assertEquals("198.51.100.10:443", wireGuardPeerEndpoint(null, "198.51.100.10", "443"))
+    }
+
+    @Test
+    fun `a version 2 profile still parses, with no static IPs`() {
+        val parsed = HydraProfile.parse(profile())
+
+        assertEquals(1, parsed.fronts.size)
+        assertTrue(parsed.staticIps.isEmpty())
+    }
+
+    @Test
+    fun `a version 2 profile with static_ips is rejected, even an empty list`() {
+        for (staticIps in listOf(staticIp(), "")) {
+            assertEquals(
+                "static_ips needs profile version 3",
+                rejection(profile(extra = ",\n\"static_ips\": [$staticIps]")),
+            )
+        }
+    }
+
+    @Test
+    fun `a version 3 profile with fronts and static IPs parses`() {
+        val staticIps = staticIp() + "," + staticIp(server = "198.51.100.8", entryPort = "9443", exitPort = "51820")
+
+        val parsed = HydraProfile.parse(profile3(staticIps = staticIps))
+
+        assertEquals("yyz-12-wg.example.com", parsed.fronts.single().datacenter)
+        assertEquals(
+            listOf(
+                HydraStaticIp("198.51.100.7", 443, "203.0.113.5", 8443),
+                HydraStaticIp("198.51.100.8", 51820, "203.0.113.5", 9443),
+            ),
+            parsed.staticIps,
+        )
+    }
+
+    @Test
+    fun `a version 3 profile without static IPs parses as version 2 does`() {
+        assertEquals(HydraProfile.parse(profile()), HydraProfile.parse(profile3(staticIps = null)))
+        assertEquals(HydraProfile.parse(profile()), HydraProfile.parse(profile3(staticIps = "")))
+    }
+
+    @Test
+    fun `a version 3 profile with no fronts and one static IP parses`() {
+        val parsed = HydraProfile.parse(profile3(fronts = ""))
+
+        assertTrue(parsed.fronts.isEmpty())
+        assertEquals("203.0.113.5:8443", parsed.staticIpFor("198.51.100.7")?.entryEndpoint)
+    }
+
+    @Test
+    fun `a version 3 profile with neither fronts nor static IPs is rejected`() {
+        assertEquals("profile has no fronts and no static IPs", rejection(profile3(fronts = "", staticIps = "")))
+        assertEquals("profile has no fronts and no static IPs", rejection(profile3(fronts = "", staticIps = null)))
+        assertEquals("missing field fronts", rejection(profile3().replace("\"fronts\": [${front()}],", "")))
+    }
+
+    @Test
+    fun `an unknown field in a static IP is rejected`() {
+        for (field in listOf("PrivateKey", "datacenter_id", "location", "protocol", "static_ip")) {
+            assertEquals(
+                "static IP 1: unknown field $field",
+                rejection(profile3(staticIps = staticIp(extra = ",\n\"$field\": \"x\""))),
+            )
+        }
+        assertEquals(
+            "static IP 1: duplicate field server",
+            rejection(profile3(staticIps = staticIp(extra = ", \"server\": \"198.51.100.9\""))),
+        )
+    }
+
+    @Test
+    fun `a static IP missing a field is rejected, naming it`() {
+        val full = staticIp()
+        for ((field, text) in listOf(
+            "server" to "\"server\": \"198.51.100.7\", ",
+            "exit_port" to "\"exit_port\": 443, ",
+            "entry_ip" to "\"entry_ip\": \"203.0.113.5\", ",
+            "entry_port" to ", \"entry_port\": 8443",
+        )) {
+            assertEquals("static IP 1: missing field $field", rejection(profile3(staticIps = full.replace(text, ""))))
+        }
+    }
+
+    @Test
+    fun `a static IP's server and entry must be dotted IPv4 addresses`() {
+        for (address in listOf("", "server.example", "2001:db8::1", "198.51.100.07", "198.51.100.256", "198.51.100")) {
+            assertEquals(
+                "server $address",
+                "static IP 1: server must be a dotted IPv4 address",
+                rejection(profile3(staticIps = staticIp(server = address))),
+            )
+            assertEquals(
+                "entry $address",
+                "static IP 1: entry_ip must be a dotted IPv4 address",
+                rejection(profile3(staticIps = staticIp(entryIp = address))),
+            )
+        }
+        assertEquals(
+            "static IP 1: server must be a string",
+            rejection(profile3(staticIps = staticIp().replace("\"198.51.100.7\"", "3325256711"))),
+        )
+    }
+
+    @Test
+    fun `a static IP's server can't be 0_0_0_0`() {
+        assertEquals("static IP 1: server can't be 0.0.0.0", rejection(profile3(staticIps = staticIp(server = "0.0.0.0"))))
+    }
+
+    @Test
+    fun `a static IP's ports must be 1-65535`() {
+        for (port in listOf("0", "65536", "-1", "443.5")) {
+            assertEquals(
+                "entry_port $port",
+                "static IP 1: entry_port must be 1-65535",
+                rejection(profile3(staticIps = staticIp(entryPort = port))),
+            )
+            assertEquals(
+                "exit_port $port",
+                "static IP 1: exit_port must be 1-65535",
+                rejection(profile3(staticIps = staticIp(exitPort = port))),
+            )
+        }
+    }
+
+    @Test
+    fun `static_ips must be a list of objects`() {
+        assertEquals("static_ips must be a list", rejection(profile(version = "3", extra = ",\n\"static_ips\": {}")))
+        assertEquals("static IP 1 must be an object", rejection(profile3(staticIps = "\"198.51.100.7\"")))
+    }
+
+    @Test
+    fun `two static IPs for the same server are rejected`() {
+        val staticIps = staticIp(entryPort = "8443") + "," + staticIp(entryPort = "9443")
+
+        val refused =
+            assertThrows(HydraProfileException::class.java) { HydraProfile.parse(profile3(staticIps = staticIps)) }
+
+        assertEquals("static IP 2: 198.51.100.7 already has entry 203.0.113.5:8443", refused.message)
+        assertEquals("static IP 2: 198.51.100.7 already has entry 203.0.113.***:8443", refused.logMessage)
+    }
+
+    @Test
+    fun `an entry shared by a front and a static IP is rejected`() {
+        val refused =
+            assertThrows(HydraProfileException::class.java) {
+                HydraProfile.parse(profile3(fronts = front(entryPort = "443"), staticIps = staticIp(entryPort = "443")))
+            }
+
+        assertEquals("static IP 1: entry 203.0.113.5:443 already maps to yyz-12-wg.example.com", refused.message)
+        assertEquals("static IP 1: entry 203.0.113.***:443 already maps to yyz-12-wg.example.com", refused.logMessage)
+    }
+
+    @Test
+    fun `an entry shared by two static IPs is rejected`() {
+        val staticIps = staticIp(server = "198.51.100.7") + "," + staticIp(server = "198.51.100.8")
+
+        assertEquals(
+            "static IP 2: entry 203.0.113.5:8443 already maps to 198.51.100.7",
+            rejection(profile3(staticIps = staticIps)),
+        )
+    }
+
+    @Test
+    fun `the same entry address on another port is a different entry`() {
+        val parsed = HydraProfile.parse(profile3(fronts = front(entryPort = "443"), staticIps = staticIp(entryPort = "444")))
+
+        assertEquals("203.0.113.5:444", parsed.staticIps.single().entryEndpoint)
+    }
+
+    @Test
+    fun `a static IP entry matches its server only`() {
+        val parsed = HydraProfile.parse(profile3())
+
+        assertEquals("203.0.113.5:8443", parsed.staticIpFor("198.51.100.7")?.entryEndpoint)
+        assertNull(parsed.staticIpFor("198.51.100.70"))
+        assertNull(parsed.staticIpFor(""))
+        assertNull(parsed.staticIpFor(null))
+    }
+
+    @Test
+    fun `a static IP entry matches the address the app dials for the static IP, not another of its addresses`() {
+        val region =
+            StaticRegion().apply {
+                nodeStatic = NodeStatic(ip = "192.0.2.7", ip2 = "198.51.100.70", ip3 = "198.51.100.7")
+                wgIp = "192.0.2.99"
+            }
+
+        assertEquals("198.51.100.7", region.wireGuardServer)
+        assertNull(StaticRegion().wireGuardServer)
+        assertEquals(
+            "203.0.113.5:8443",
+            HydraProfile.parse(profile3(staticIps = staticIp(server = "198.51.100.7"))).staticIpFor(region.wireGuardServer)?.entryEndpoint,
+        )
+        for (other in listOf("192.0.2.99", "192.0.2.7", "198.51.100.70")) {
+            assertNull(other, HydraProfile.parse(profile3(staticIps = staticIp(server = other))).staticIpFor(region.wireGuardServer))
+        }
+    }
+
+    @Test
+    fun `the peer endpoint is the static IP entry's, or the static IP's own server without one`() {
+        val entry = HydraProfile.parse(profile3()).staticIps.single()
+
+        assertEquals("203.0.113.5:8443", wireGuardPeerEndpoint(entry, "198.51.100.7", "443"))
+        assertEquals("203.0.113.***:8443", entry.redactedEntryEndpoint)
     }
 }

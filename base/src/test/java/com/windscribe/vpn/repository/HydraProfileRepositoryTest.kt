@@ -52,12 +52,29 @@ class HydraProfileRepositoryTest {
 
     @Test
     fun `a saved profile is not validated again, so todays stricter rules keep it`() {
-        val stored = valid.replace("\"version\":2", "\"version\":3")
+        val stored = valid.replace("\"version\":2", "\"version\":4")
         every { preferences.hydraProfileJson } returns stored
         assertThrows(HydraProfileException::class.java) { HydraProfile.parse(stored) }
 
         assertEquals("my-server", repository.load()?.hydraId)
         verify(exactly = 0) { preferences.hydraProfileJson = any() }
+    }
+
+    @Test
+    fun `an imported version 3 profile loads with its static IPs`() {
+        val withStaticIp =
+            valid
+                .replace("\"version\":2", "\"version\":3")
+                .replace(
+                    "}]}",
+                    "}],\"static_ips\":[{\"server\":\"198.51.100.7\",\"exit_port\":443,\"entry_ip\":\"203.0.113.5\",\"entry_port\":8443}]}",
+                )
+        repository.import(withStaticIp)
+        verify { preferences.hydraProfileJson = withStaticIp }
+        every { preferences.hydraProfileJson } returns withStaticIp
+
+        assertEquals("203.0.113.5:8443", repository.load()?.staticIpFor("198.51.100.7")?.entryEndpoint)
+        assertEquals("203.0.113.5:443", repository.load()?.frontFor(12)?.entryEndpoint)
     }
 
     @Test

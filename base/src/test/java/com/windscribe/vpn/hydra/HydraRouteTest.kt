@@ -52,4 +52,58 @@ class HydraRouteTest {
             HydraRoute.decide(profile, toronto, PROTO_IKev2, protocolChosenByUser = true),
         )
     }
+
+    private val withStaticIp =
+        HydraProfile.parse(
+            """
+            {"version":3,"kind":"windscribe.hydra.profile","fronts":[{
+              "datacenter":"yyz-12-wg.example.com","datacenter_id":12,"exit_port":443,
+              "entry_ip":"203.0.113.5","entry_port":51820}],"static_ips":[{
+              "server":"198.51.100.7","exit_port":443,"entry_ip":"203.0.113.5","entry_port":8443}]}
+            """.trimIndent(),
+        )
+    private val staticIp = withStaticIp.staticIps.single()
+    private val server = "198.51.100.7"
+
+    @Test
+    fun `WireGuard to a mapped static IP goes through its entry`() {
+        assertEquals(
+            HydraRoute.Through(staticIp),
+            HydraRoute.decideForStaticIp(withStaticIp, server, PROTO_WIRE_GUARD, protocolChosenByUser = true),
+        )
+        assertEquals("203.0.113.5:8443", HydraRoute.decideForStaticIp(withStaticIp, server, PROTO_WIRE_GUARD, false)?.entry?.entryEndpoint)
+    }
+
+    @Test
+    fun `a protocol the app picked becomes WireGuard through the static IP's entry`() {
+        assertEquals(
+            HydraRoute.Through(staticIp),
+            HydraRoute.decideForStaticIp(withStaticIp, server, PROTO_IKev2, protocolChosenByUser = false),
+        )
+    }
+
+    @Test
+    fun `a protocol other than WireGuard picked by the user at a mapped static IP is refused`() {
+        assertEquals(
+            HydraRoute.NeedsWireGuard(staticIp),
+            HydraRoute.decideForStaticIp(withStaticIp, server, PROTO_IKev2, protocolChosenByUser = true),
+        )
+    }
+
+    @Test
+    fun `a static IP no entry names connects as without a profile`() {
+        assertNull(HydraRoute.decideForStaticIp(withStaticIp, "198.51.100.8", PROTO_IKev2, protocolChosenByUser = true))
+        assertNull(HydraRoute.decideForStaticIp(withStaticIp, null, PROTO_WIRE_GUARD, protocolChosenByUser = false))
+        assertNull(HydraRoute.decideForStaticIp(profile, server, PROTO_WIRE_GUARD, protocolChosenByUser = false))
+        assertNull(HydraRoute.decideForStaticIp(null, server, PROTO_WIRE_GUARD, protocolChosenByUser = false))
+    }
+
+    @Test
+    fun `static IP entries leave datacenter fronts as they are`() {
+        assertEquals(
+            HydraRoute.decide(profile, toronto, PROTO_WIRE_GUARD, protocolChosenByUser = true),
+            HydraRoute.decide(withStaticIp, toronto, PROTO_WIRE_GUARD, protocolChosenByUser = true),
+        )
+        assertNull(HydraRoute.decide(withStaticIp, 14, PROTO_WIRE_GUARD, protocolChosenByUser = true))
+    }
 }

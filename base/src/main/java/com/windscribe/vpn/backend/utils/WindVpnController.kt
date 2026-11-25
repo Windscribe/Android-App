@@ -48,6 +48,8 @@ import com.windscribe.vpn.exceptions.InvalidVPNConfigException
 import com.windscribe.vpn.exceptions.WindScribeException
 import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.hydra.HydraRoute
+import com.windscribe.vpn.hydra.displayName
+import com.windscribe.vpn.hydra.wireGuardServer
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.CallResult
@@ -57,6 +59,7 @@ import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.repository.WgConfigRepository
 import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.Server
+import com.windscribe.vpn.serverlist.entity.StaticRegion
 import com.windscribe.vpn.state.ConnectionPolicy
 import com.windscribe.vpn.state.ConnectionPolicy.Effect
 import com.windscribe.vpn.state.ConnectionPolicyInputs
@@ -160,7 +163,9 @@ open class WindVpnController
                     createVpnProfileFromStaticIp(
                         preferencesHelper.selectedCity,
                         protocolInformation,
-                    ) to protocolInformation
+                        connectionId,
+                        protocolChosenByUser,
+                    )
                 }
 
                 else -> {
@@ -236,7 +241,7 @@ open class WindVpnController
             }
         }
 
-        /** The hydra route of the latest connect to a server list location, by its connection id. */
+        /** The hydra route of the latest connect to a server list location or static IP, by its connection id. */
         @Volatile
         private var lastHydraRoute: Pair<UUID, HydraRoute>? = null
 
@@ -272,7 +277,7 @@ open class WindVpnController
             }
             val protocol =
                 if (route != null && config.protocol != PROTO_WIRE_GUARD) {
-                    logger.info("${route.front.datacenter} is behind hydra; WireGuard instead of $config.")
+                    logger.info("${route.entry.target} is behind hydra; WireGuard instead of $config.")
                     wireGuardProtocol().also { autoConnectionManager.setSelectedProtocol(it) }
                 } else {
                     config
@@ -343,7 +348,7 @@ open class WindVpnController
                             location,
                             vpnParameters,
                             protocol,
-                            (route as? HydraRoute.Through)?.front,
+                            (route as? HydraRoute.Through)?.entry,
                         )
                     else -> vpnProfileCreator.createOpenVpnProfile(location, vpnParameters, protocol)
                 }
@@ -364,21 +369,49 @@ open class WindVpnController
             protocolInformation: ProtocolInformation?,
             protocolChosenByUser: Boolean,
         ): Boolean {
-            if (WindUtilities.getSourceTypeBlocking() != CityLocation) {
+            val source = WindUtilities.getSourceTypeBlocking()
+            if (source != CityLocation && source != StaticIp) {
                 return false
             }
             val protocol = protocolPickedByUser(protocolInformation, protocolChosenByUser) ?: return false
-            val city =
-                runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
-                    .onFailure { logger.debug("Could not read the selected location: ${it.message}") }
-                    .getOrNull() ?: return false
-            val route = HydraRoute.decide(loadHydraProfile(), city.id, protocol, protocolChosenByUser = true)
+            val route: HydraRoute?
+            val locationName: String
+            if (source == StaticIp) {
+                val staticRegion = selectedStaticRegion() ?: return false
+                route =
+                    HydraRoute.decideForStaticIp(
+                        loadHydraProfile(),
+                        staticRegion.wireGuardServer,
+                        protocol,
+                        protocolChosenByUser = true,
+                    )
+                locationName = staticRegion.displayName
+            } else {
+                val city = selectedDatacenter() ?: return false
+                route = HydraRoute.decide(loadHydraProfile(), city.id, protocol, protocolChosenByUser = true)
+                locationName = hydraLocationName(city)
+            }
             if (route !is HydraRoute.NeedsWireGuard) {
                 return false
             }
-            reportNeedsWireGuard(route, hydraLocationName(city))
+            reportNeedsWireGuard(route, locationName)
             return true
         }
+
+        private fun selectedDatacenter(): Datacenter? =
+            runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
+                .onFailure { logger.debug("Could not read the selected location: ${it.message}") }
+                .getOrNull()
+
+        private suspend fun selectedStaticRegion(): StaticRegion? =
+            try {
+                localDbInterface.getStaticRegionByIDAsync(preferencesHelper.selectedCity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.debug("Could not read the selected static IP: ${e.message}")
+                null
+            }
 
         /** The protocol as the user's own pick, or null when the app's — which a front switches to WireGuard. */
         private fun protocolPickedByUser(
@@ -402,7 +435,7 @@ open class WindVpnController
             locationName: String,
         ) {
             logger.info(
-                "Hydra entry ${route.front.redactedEntryEndpoint} fronts $locationName, which needs WireGuard; not connecting with it.",
+                "Hydra entry ${route.entry.redactedEntryEndpoint} fronts ${route.entry.target}, which needs WireGuard; not connecting with it.",
             )
             showHydraError(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, locationName)
         }
@@ -430,28 +463,38 @@ open class WindVpnController
 
         /** Reports a connect that went [route] and failed, once nothing will retry it. */
         fun giveUpOnHydra(route: HydraRoute.Through) {
-            logger.info("Hydra entry ${route.front.redactedEntryEndpoint} for ${route.front.datacenter} failed; not connecting without it")
-            showHydraError(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, route.front.entryEndpoint)
+            logger.info("Hydra entry ${route.entry.redactedEntryEndpoint} for ${route.entry.target} failed; not connecting without it")
+            showHydraError(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, route.entry.entryEndpoint)
         }
 
         /**
-         * Reconnects when an import or Remove changes the front of the connected location, so the live
-         * tunnel moves onto it or off it now rather than at the next connect.
+         * Reconnects when an import or Remove changes the entry of the connected location or static IP, so
+         * the live tunnel moves onto it or off it now rather than at the next connect.
          */
         suspend fun onHydraProfileChanged(
             old: HydraProfile?,
             new: HydraProfile?,
         ) {
-            if (vpnConnectionStateManager.state.value.status != VPNState.Status.Connected ||
-                WindUtilities.getSourceTypeBlocking() != CityLocation
-            ) {
+            if (vpnConnectionStateManager.state.value.status != VPNState.Status.Connected) {
                 return
             }
-            val city =
-                runCatching { localDbInterface.getDatacenterAndLocation(preferencesHelper.selectedCity)?.datacenter }
-                    .getOrNull() ?: return
-            if (old?.frontFor(city.id) == new?.frontFor(city.id)) return
-            logger.info("The hydra profile changed the route to ${hydraLocationName(city)}; reconnecting.")
+            val location =
+                when (WindUtilities.getSourceTypeBlocking()) {
+                    CityLocation -> {
+                        val city = selectedDatacenter() ?: return
+                        if (old?.frontFor(city.id) == new?.frontFor(city.id)) return
+                        hydraLocationName(city)
+                    }
+
+                    StaticIp -> {
+                        val server = selectedStaticRegion()?.wireGuardServer ?: return
+                        if (old?.staticIpFor(server) == new?.staticIpFor(server)) return
+                        "the static IP on $server"
+                    }
+
+                    else -> return
+                }
+            logger.info("The hydra profile changed the route to $location; reconnecting.")
             autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh)
         }
 
@@ -474,10 +517,30 @@ open class WindVpnController
         private suspend fun createVpnProfileFromStaticIp(
             staticId: Int,
             protocolInformation: ProtocolInformation,
-        ): String {
+            connectionId: UUID,
+            protocolChosenByUser: Boolean,
+        ): Pair<String, ProtocolInformation> {
             val staticRegion =
                 localDbInterface.getStaticRegionByIDAsync(staticId)
                     ?: throw Exception("Static IP location not found.")
+            val route =
+                HydraRoute.decideForStaticIp(
+                    loadHydraProfile(),
+                    staticRegion.wireGuardServer,
+                    protocolInformation.protocol,
+                    protocolChosenByUser || isManualProtocol(protocolInformation),
+                )
+            lastHydraRoute = route?.let { connectionId to it }
+            if (route is HydraRoute.NeedsWireGuard) {
+                throw HydraNeedsWireGuardException(route, staticRegion.displayName)
+            }
+            val protocol =
+                if (route != null && protocolInformation.protocol != PROTO_WIRE_GUARD) {
+                    logger.info("${route.entry.target} is behind hydra; WireGuard instead of $protocolInformation.")
+                    wireGuardProtocol().also { autoConnectionManager.setSelectedProtocol(it) }
+                } else {
+                    protocolInformation
+                }
             val node = staticRegion.getStaticIpNode()
             appContext.preference.staticIpCredentials = staticRegion.credentials
             val coordinatesArray = staticRegion.coordinates?.split(",".toRegex())?.toTypedArray()
@@ -500,31 +563,19 @@ open class WindVpnController
                     staticRegion.wgPubKey ?: "",
                     staticRegion.ovpnX509 ?: "",
                 )
-            when (protocolInformation.protocol) {
-                PROTO_IKev2 -> {
-                    return vpnProfileCreator.createIkEV2Profile(
-                        location,
-                        vpnParameters,
-                        protocolInformation,
-                    )
+            val profile =
+                when (protocol.protocol) {
+                    PROTO_IKev2 -> vpnProfileCreator.createIkEV2Profile(location, vpnParameters, protocol)
+                    PROTO_WIRE_GUARD ->
+                        vpnProfileCreator.createVpnProfileFromWireGuardProfile(
+                            location,
+                            vpnParameters,
+                            protocol,
+                            (route as? HydraRoute.Through)?.entry,
+                        )
+                    else -> vpnProfileCreator.createOpenVpnProfile(location, vpnParameters, protocol)
                 }
-
-                PROTO_WIRE_GUARD -> {
-                    return vpnProfileCreator.createVpnProfileFromWireGuardProfile(
-                        location,
-                        vpnParameters,
-                        protocolInformation,
-                    )
-                }
-
-                else -> {
-                    return vpnProfileCreator.createOpenVpnProfile(
-                        location,
-                        vpnParameters,
-                        protocolInformation,
-                    )
-                }
-            }
+            return profile to protocol
         }
 
         /** The connect running in the application scope; everything before a backend exists is unowned. */
