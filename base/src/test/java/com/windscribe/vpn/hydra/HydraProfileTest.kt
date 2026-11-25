@@ -66,6 +66,8 @@ class HydraProfileTest {
         staticIps: String? = staticIp(),
     ): String = profile(fronts, version = "3", extra = staticIps?.let { ",\n\"static_ips\": [$it]" }.orEmpty())
 
+    private val minimalFront = """{"datacenter_id": 12, "entry_ip": "203.0.113.5", "entry_port": 443}"""
+
     private fun rejection(raw: String): String = assertThrows(HydraProfileException::class.java) { HydraProfile.parse(raw) }.message!!
 
     @Test
@@ -265,12 +267,55 @@ class HydraProfileTest {
 
     @Test
     fun `a missing required field is named`() {
-        assertEquals("front 1: missing field exit_port", rejection(profile().replace("\"exit_port\": 443,", "")))
-        assertEquals(
-            "front 1: missing field datacenter",
-            rejection(profile().replace("\"datacenter\": \"yyz-12-wg.example.com\",", "")),
-        )
         assertEquals("front 1: missing field datacenter_id", rejection(profile().replace("\"datacenter_id\": 12,", "")))
+        assertEquals("front 1: missing field entry_ip", rejection(profile().replace("\"entry_ip\": \"203.0.113.5\",", "")))
+        assertEquals("front 1: missing field entry_port", rejection(profile3().replace("\"entry_port\": 443,", "")))
+    }
+
+    @Test
+    fun `a front without datacenter, or without exit_port, parses`() {
+        val noDatacenter = HydraProfile.parse(profile().replace("\"datacenter\": \"yyz-12-wg.example.com\",", "")).fronts.single()
+        // The static IP keeps its exit_port, which it still needs.
+        val noExitPort =
+            HydraProfile.parse(profile3(staticIps = staticIp(exitPort = "51820")).replace("\"exit_port\": 443,", "")).fronts.single()
+
+        assertNull(noDatacenter.datacenter)
+        assertEquals(443, noDatacenter.exitPort)
+        assertNull(noExitPort.exitPort)
+        assertEquals("yyz-12-wg.example.com", noExitPort.datacenter)
+    }
+
+    @Test
+    fun `a front with only datacenter_id, entry_ip and entry_port parses and matches its datacenter`() {
+        for (raw in listOf(profile(fronts = minimalFront), profile3(fronts = minimalFront))) {
+            val parsed = HydraProfile.parse(raw)
+
+            assertEquals(HydraFront("", null, 12, null, "203.0.113.5", 443, "wireguard"), parsed.fronts.single())
+            assertEquals("203.0.113.5:443", parsed.frontFor(12)?.entryEndpoint)
+            assertEquals("datacenter 12", parsed.fronts.single().target)
+        }
+    }
+
+    @Test
+    fun `a datacenter or exit_port that is there is still checked`() {
+        assertEquals("front 1: datacenter \"\" is not a hostname", rejection(profile(fronts = front(datacenter = ""))))
+        assertEquals("front 1: datacenter must be a string", rejection(profile().replace("\"yyz-12-wg.example.com\"", "null")))
+        for (port in listOf("0", "65536", "443.5")) {
+            assertEquals(
+                "exit_port $port",
+                "front 1: exit_port must be 1-65535",
+                rejection(profile().replace("\"exit_port\": 443", "\"exit_port\": $port")),
+            )
+        }
+        assertEquals("front 1: exit_port must be a number", rejection(profile().replace("\"exit_port\": 443", "\"exit_port\": null")))
+    }
+
+    @Test
+    fun `an entry already taken by a front without datacenter names its datacenter id`() {
+        assertEquals(
+            "front 2: entry 203.0.113.5:443 already maps to datacenter 12",
+            rejection(profile(fronts = minimalFront + "," + front(datacenterId = "13"))),
+        )
     }
 
     @Test

@@ -91,7 +91,7 @@ sealed interface HydraEntry {
     val entryIp: String
     val entryPort: Int
 
-    /** What the entry forwards to, for logs: a datacenter's hostname or a static IP's server. */
+    /** What the entry forwards to, for logs: a datacenter's hostname, else its id, or a static IP's server. */
     val target: String
 
     val entryEndpoint: String
@@ -105,18 +105,19 @@ sealed interface HydraEntry {
 /**
  * One hydra entry and the datacenter behind it. [location] is the profile's own label. [datacenter] is the
  * datacenter's WireGuard hostname, which hydra resolves; the app matches on [datacenterId] and only logs it.
+ * [datacenter] and [exitPort] are optional: nothing in the app needs them.
  */
 data class HydraFront(
     val location: String,
-    val datacenter: String,
+    val datacenter: String?,
     val datacenterId: Int,
-    val exitPort: Int,
+    val exitPort: Int?,
     override val entryIp: String,
     override val entryPort: Int,
     val protocol: String,
 ) : HydraEntry {
     override val target: String
-        get() = datacenter
+        get() = datacenter ?: "datacenter $datacenterId"
 
     /** [datacenterId] is this front's datacenter. A location with no datacenter has id 0, which none has. */
     fun fronts(datacenterId: Int): Boolean = datacenterId == this.datacenterId
@@ -298,9 +299,9 @@ private object HydraProfileParser {
         reader.endObject()
         return HydraFront(
             location = location,
-            datacenter = datacenter ?: fail("$front: missing field datacenter"),
+            datacenter = datacenter,
             datacenterId = datacenterId ?: fail("$front: missing field datacenter_id"),
-            exitPort = exitPort ?: fail("$front: missing field exit_port"),
+            exitPort = exitPort,
             entryIp = entryIp ?: fail("$front: missing field entry_ip"),
             entryPort = entryPort ?: fail("$front: missing field entry_port"),
             protocol = protocol,
@@ -366,8 +367,8 @@ private object HydraProfileParser {
         fronts.forEachIndexed { index, front ->
             val name = "front ${index + 1}"
             if (front.protocol != "wireguard") fail("$name: unsupported protocol \"${front.protocol}\"")
-            if (!isHostname(front.datacenter)) fail("$name: datacenter \"${front.datacenter}\" is not a hostname")
-            entries.put(front.entryEndpoint, front.datacenter)?.let { other ->
+            front.datacenter?.let { if (!isHostname(it)) fail("$name: datacenter \"$it\" is not a hostname") }
+            entries.put(front.entryEndpoint, front.target)?.let { other ->
                 fail(
                     "$name: entry ${front.entryEndpoint} already maps to $other",
                     "$name: entry ${front.redactedEntryEndpoint} already maps to $other",

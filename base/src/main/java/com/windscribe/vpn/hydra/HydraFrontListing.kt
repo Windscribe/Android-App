@@ -9,7 +9,8 @@ import com.windscribe.vpn.serverlist.entity.StaticRegion
 
 /**
  * A front as Preferences lists it. [name] is the server list's own name for the datacenter when
- * [inServerList]; otherwise it is the profile's free-text label, which proves nothing.
+ * [inServerList]; otherwise it is the profile's free-text label, which proves nothing, else the
+ * datacenter's hostname, else its id.
  */
 data class HydraFrontListing(
     val name: String,
@@ -25,7 +26,7 @@ fun HydraProfile.listing(datacenters: List<Datacenter>): List<HydraFrontListing>
                 ?.let { listOfNotNull(it.nodeName, it.nickName).filter(String::isNotBlank).joinToString(" ") }
                 ?.ifBlank { null }
         HydraFrontListing(
-            name = name ?: front.location.ifBlank { front.datacenter },
+            name = name ?: front.location.ifBlank { front.datacenter ?: front.datacenterId.toString() },
             inServerList = name != null,
         )
     }

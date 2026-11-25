@@ -672,4 +672,17 @@ class WindVpnControllerHydraTest {
             controller.onHydraProfileChanged(mapped, null)
             coVerify(exactly = 3) { autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh) }
         }
+
+    @Test
+    fun `a front with only its datacenter id and entry takes its datacenter through the entry`() =
+        runTest {
+            every { preferences.hydraProfileJson } returns
+                """{"version":2,"kind":"windscribe.hydra.profile","fronts":[{"datacenter_id":7,"entry_ip":"203.0.113.5","entry_port":51820}]}"""
+
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
+            assertEquals(listOf("203.0.113.5:51820"), dialed)
+            assertEquals("datacenter 7", wireGuardFronts.single()?.target)
+        }
 }

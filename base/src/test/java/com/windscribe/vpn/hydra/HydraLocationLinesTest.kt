@@ -287,4 +287,19 @@ class HydraLocationLinesTest {
             english(profile.locationLines(datacenters, staticRegions)),
         )
     }
+
+    @Test
+    fun `a front without label or hostname goes by its datacenter id when not in the server list`() {
+        val bare = { id: Int -> HydraFront("", null, id, null, "203.0.113.5", 2000 + id, "wireguard") }
+        val profile = HydraProfile("my-server", "", listOf(bare(9), bare(1)))
+
+        assertEquals(
+            listOf(
+                "9 (not in the server list)",
+                "Toronto The 6",
+                "Select one of these locations to connect through your hydra server.",
+            ),
+            english(profile.locationLines(datacenters, staticRegions)),
+        )
+    }
 }

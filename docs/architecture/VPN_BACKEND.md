@@ -448,11 +448,12 @@ It runs for WireGuard only, and not for a user-supplied config, which answers to
 ### A hydra-fronted datacenter or static IP
 
 An imported hydra profile (Preferences → Connection) lists fronts: a private UDP entry
-(`entry_ip:entry_port`) and the datacenter behind it, named by its WireGuard hostname and its id. A
-front applies to a server list location when its `datacenter_id` equals the location's `Datacenter.id`
-(`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the datacenter id, which
-DNS changes don't move, and only logs the hostname. The node is picked as usual; WireGuard then dials
-the entry instead of the node, and hydra forwards to one of the datacenter's servers.
+(`entry_ip:entry_port`) and the datacenter behind it, named by its id and, optionally, its WireGuard
+hostname. A front applies to a server list location when its `datacenter_id` equals the location's
+`Datacenter.id` (`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the
+datacenter id, which DNS changes don't move, and only logs the hostname, or the id when the front has
+none. The node is picked as usual; WireGuard then dials the entry instead of the node, and hydra
+forwards to one of the datacenter's servers.
 
 A version 3 profile can also list static IP entries: an entry and the WireGuard server of one of the
 user's static IPs (`server`). One applies to a static IP when `server` equals the address the app dials
