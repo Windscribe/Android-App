@@ -734,4 +734,5 @@
         <item quantity="one">+%d مزید مقام</item>
         <item quantity="other">+%d مزید مقامات</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (آپ کے سٹیٹک IP میں نہیں)</string>
 </resources>

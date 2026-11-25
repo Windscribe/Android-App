@@ -733,4 +733,5 @@
         <item quantity="one">+আরও %dটি স্থান</item>
         <item quantity="other">+আরও %dটি স্থান</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (আপনার স্ট্যাটিক IP-তে নেই)</string>
 </resources>

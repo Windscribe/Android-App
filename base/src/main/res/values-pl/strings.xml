@@ -736,4 +736,5 @@ Dla maksymalnego bezpieczeństwa unikaj używania tego urządzenia w niezaufanyc
         <item quantity="many">+%d kolejnych lokalizacji</item>
         <item quantity="other">+%d kolejnej lokalizacji</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (brak wśród Twoich statycznych IP)</string>
 </resources>
