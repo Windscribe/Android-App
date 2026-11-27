@@ -734,4 +734,5 @@ Dữ liệu vị trí của bạn vẫn ở trên thiết bị của bạn và c
         <item quantity="one">+%d địa điểm khác</item>
         <item quantity="other">+%d địa điểm khác</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (không có trong các IP tĩnh của bạn)</string>
 </resources>

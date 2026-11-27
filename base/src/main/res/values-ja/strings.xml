@@ -734,4 +734,5 @@
         <item quantity="one">他%dか所</item>
         <item quantity="other">他%dか所</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s（お使いの静的IPにありません）</string>
 </resources>

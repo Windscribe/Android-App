@@ -734,4 +734,5 @@ Pour une sécurité maximale, évitez d\'utiliser cet appareil sur des réseaux 
         <item quantity="one">+%d autre lieu</item>
         <item quantity="other">+%d autres lieux</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (absent de vos IP statiques)</string>
 </resources>

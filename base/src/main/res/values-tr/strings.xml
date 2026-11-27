@@ -734,4 +734,5 @@ Maksimum güvenlik için, güvenilmeyen ağlarda veya root\'lanmışsa bu cihaz�
         <item quantity="one">+%d konum daha</item>
         <item quantity="other">+%d konum daha</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (statik IP\'leriniz arasında yok)</string>
 </resources>

@@ -91,6 +91,7 @@ import com.windscribe.vpn.hydra.HydraFront
 import com.windscribe.vpn.hydra.HydraFrontListing
 import com.windscribe.vpn.hydra.HydraLocationLine
 import com.windscribe.vpn.hydra.HydraProfile
+import com.windscribe.vpn.hydra.HydraStaticIp
 import com.windscribe.vpn.mocklocation.MockLocationManager.Companion.isAppSelectedInMockLocationList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -1106,7 +1107,7 @@ private fun HydraProfileItem(
 /** Locations stand out from the text around them: the user has to select one to go through hydra. */
 @Composable
 private fun HydraLocationText(line: HydraLocationLine) {
-    val location = line is HydraLocationLine.All || line is HydraLocationLine.Front
+    val location = line is HydraLocationLine.All || line is HydraLocationLine.Front || line is HydraLocationLine.StaticIp
     Text(
         text =
             when (line) {
@@ -1116,6 +1117,12 @@ private fun HydraLocationText(line: HydraLocationLine) {
                         line.listing.name
                     } else {
                         stringResource(R.string.hydra_profile_front_not_in_server_list, line.listing.name)
+                    }
+                is HydraLocationLine.StaticIp ->
+                    if (line.inStaticIps) {
+                        line.name
+                    } else {
+                        stringResource(R.string.hydra_profile_static_ip_not_in_static_ips, line.name)
                     }
                 is HydraLocationLine.More -> pluralStringResource(R.plurals.hydra_profile_more_locations, line.count, line.count)
                 is HydraLocationLine.Hint ->
@@ -1207,11 +1214,13 @@ private class ConnectionStateProvider : PreviewParameterProvider<ConnectionUiSta
                                 HydraFront("Toronto", "yyz-12-wg.example", 12, 443, "203.0.113.5", 443, "wireguard"),
                                 HydraFront("Atlantis", "atl-1-wg.example", 1, 443, "203.0.113.5", 1443, "wireguard"),
                             ),
+                        staticIps = listOf(HydraStaticIp("198.51.100.7", 443, "203.0.113.5", 8443)),
                     ),
                 hydraLocations =
                     listOf(
                         HydraLocationLine.Front(HydraFrontListing("Toronto The 6", inServerList = true)),
                         HydraLocationLine.Front(HydraFrontListing("Atlantis", inServerList = false)),
+                        HydraLocationLine.StaticIp("198.51.100.7", inStaticIps = false),
                         HydraLocationLine.Hint(single = false),
                     ),
             ),

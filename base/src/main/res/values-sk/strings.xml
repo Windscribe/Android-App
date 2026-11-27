@@ -736,4 +736,5 @@ Pre maximálnu bezpečnosť sa vyhnite používaniu tohto zariadenia v nedôvery
         <item quantity="many">+%d ďalšej lokality</item>
         <item quantity="other">+%d ďalších lokalít</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (nie je medzi vašimi statickými IP)</string>
 </resources>

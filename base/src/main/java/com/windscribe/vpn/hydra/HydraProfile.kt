@@ -7,6 +7,7 @@ package com.windscribe.vpn.hydra
 import com.google.gson.Strictness
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
+import com.windscribe.vpn.serverlist.entity.StaticRegion
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -16,24 +17,32 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
 /**
- * A `windscribe.hydra.profile`: private UDP entry points, each fronting one Windscribe datacenter.
- * The rules are hydra's own (`src/profile.rs`), so a file hydra writes is a file we accept.
+ * A `windscribe.hydra.profile`: private UDP entry points, each fronting one Windscribe datacenter
+ * ([fronts]) or one of the user's static IPs ([staticIps]). The rules are hydra's own
+ * (`src/profile.rs`), so a file hydra writes is a file we accept.
  *
  * [all] is hydra's word that [fronts] covers every Windscribe datacenter. Only Preferences reads it;
- * a connect still needs a front with the location's datacenter id.
+ * a connect still needs a front with the location's datacenter id. Static IPs don't count toward it.
  */
 data class HydraProfile(
     val hydraId: String,
     val createdAt: String,
     val fronts: List<HydraFront>,
     val all: Boolean = false,
+    val staticIps: List<HydraStaticIp> = emptyList(),
 ) {
     /** The front for the datacenter with id [datacenterId] (the server list's `id`, `Datacenter.id`). */
     fun frontFor(datacenterId: Int): HydraFront? = fronts.firstOrNull { it.fronts(datacenterId) }
 
+    /** The entry for the static IP whose WireGuard server is [server] ([StaticRegion.wireGuardServer]). */
+    fun staticIpFor(server: String?): HydraStaticIp? = staticIps.firstOrNull { it.server == server }
+
     companion object {
         const val KIND = "windscribe.hydra.profile"
         const val VERSION = 2
+
+        /** [VERSION] with [staticIps], which only it may have. */
+        const val VERSION_STATIC_IPS = 3
         const val MAX_BYTES = 64 * 1024
 
         /** @throws HydraProfileException naming what is wrong. */
@@ -77,36 +86,71 @@ data class HydraProfile(
     }
 }
 
-/**
- * One hydra entry and the datacenter behind it. [location] is the profile's own label. [datacenter] is the
- * datacenter's WireGuard hostname, which hydra resolves; the app matches on [datacenterId] and only logs it.
- */
-data class HydraFront(
-    val location: String,
-    val datacenter: String,
-    val datacenterId: Int,
-    val exitPort: Int,
-    val entryIp: String,
-    val entryPort: Int,
-    val protocol: String,
-) {
+/** A hydra entry the app dials instead of a Windscribe server: a [HydraFront] or a [HydraStaticIp]. */
+sealed interface HydraEntry {
+    val entryIp: String
+    val entryPort: Int
+
+    /** What the entry forwards to, for logs: a datacenter's hostname, else its id, or a static IP's server. */
+    val target: String
+
     val entryEndpoint: String
         get() = "$entryIp:$entryPort"
 
     /** [entryEndpoint] for logs. The entry is often also the user's own egress address. */
     val redactedEntryEndpoint: String
         get() = "${entryIp.substringBeforeLast('.')}.***:$entryPort"
+}
+
+/**
+ * One hydra entry and the datacenter behind it. [location] is the profile's own label. [datacenter] is the
+ * datacenter's WireGuard hostname, which hydra resolves; the app matches on [datacenterId] and only logs it.
+ * [datacenter] and [exitPort] are optional: nothing in the app needs them.
+ */
+data class HydraFront(
+    val location: String,
+    val datacenter: String?,
+    val datacenterId: Int,
+    val exitPort: Int?,
+    override val entryIp: String,
+    override val entryPort: Int,
+    val protocol: String,
+) : HydraEntry {
+    override val target: String
+        get() = datacenter ?: "datacenter $datacenterId"
 
     /** [datacenterId] is this front's datacenter. A location with no datacenter has id 0, which none has. */
     fun fronts(datacenterId: Int): Boolean = datacenterId == this.datacenterId
 }
 
-/** The WireGuard peer endpoint: [front]'s entry when one fronts the node's datacenter, else the node's own. */
+/** One hydra entry and the user's static IP behind it, matched on [server]: the static IP's WireGuard server. */
+data class HydraStaticIp(
+    val server: String,
+    val exitPort: Int,
+    override val entryIp: String,
+    override val entryPort: Int,
+) : HydraEntry {
+    override val target: String
+        get() = server
+}
+
+/**
+ * The address the app dials for this static IP over WireGuard, which a [HydraStaticIp.server] names. It is
+ * also the static IP's `wg_ip`, the address in the `Endpoint` of a WireGuard config made for it.
+ */
+val StaticRegion.wireGuardServer: String?
+    get() = getStaticIpNode()?.ip3
+
+/** This static IP as the static IP list names it: its city and address. */
+val StaticRegion.displayName: String
+    get() = listOfNotNull(cityName, staticIp).filter(String::isNotBlank).joinToString(" ")
+
+/** The WireGuard peer endpoint: [entry]'s when hydra fronts the node, else the node's own. */
 fun wireGuardPeerEndpoint(
-    front: HydraFront?,
+    entry: HydraEntry?,
     nodeIp: String,
     port: String,
-): String = front?.entryEndpoint ?: "$nodeIp:$port"
+): String = entry?.entryEndpoint ?: "$nodeIp:$port"
 
 class HydraProfileException(
     message: String,
@@ -115,9 +159,10 @@ class HydraProfileException(
 ) : Exception(message)
 
 private object HydraProfileParser {
-    private val PROFILE_FIELDS = setOf("version", "kind", "hydra_id", "created_at", "fronts", "all")
+    private val PROFILE_FIELDS = setOf("version", "kind", "hydra_id", "created_at", "fronts", "all", "static_ips")
     private val FRONT_FIELDS =
         setOf("location", "datacenter", "datacenter_id", "exit_port", "entry_ip", "entry_port", "protocol")
+    private val STATIC_IP_FIELDS = setOf("server", "exit_port", "entry_ip", "entry_port")
     private val DIGITS = Regex("[0-9]+")
     private val POSITION = Regex("""line \d+ column \d+""")
 
@@ -172,6 +217,8 @@ private object HydraProfileParser {
         val version: String,
         val kind: String,
         val profile: HydraProfile,
+        /** The profile has `static_ips`, even an empty list. */
+        val hasStaticIps: Boolean,
     )
 
     private fun readProfile(reader: JsonReader): Parsed {
@@ -183,6 +230,7 @@ private object HydraProfileParser {
         var createdAt = ""
         var fronts: List<HydraFront>? = null
         var all = false
+        var staticIps: List<HydraStaticIp>? = null
         reader.beginObject()
         while (reader.hasNext()) {
             val name = reader.nextName()
@@ -195,13 +243,16 @@ private object HydraProfileParser {
                 "created_at" -> createdAt = readString(reader, name)
                 "fronts" -> fronts = readFronts(reader)
                 "all" -> all = readBoolean(reader, name)
+                "static_ips" -> staticIps = readStaticIps(reader)
             }
         }
         reader.endObject()
         return Parsed(
             version = version ?: fail("missing field version"),
             kind = kind ?: fail("missing field kind"),
-            profile = HydraProfile(hydraId, createdAt, fronts ?: fail("missing field fronts"), all),
+            profile =
+                HydraProfile(hydraId, createdAt, fronts ?: fail("missing field fronts"), all, staticIps.orEmpty()),
+            hasStaticIps = staticIps != null,
         )
     }
 
@@ -248,29 +299,96 @@ private object HydraProfileParser {
         reader.endObject()
         return HydraFront(
             location = location,
-            datacenter = datacenter ?: fail("$front: missing field datacenter"),
+            datacenter = datacenter,
             datacenterId = datacenterId ?: fail("$front: missing field datacenter_id"),
-            exitPort = exitPort ?: fail("$front: missing field exit_port"),
+            exitPort = exitPort,
             entryIp = entryIp ?: fail("$front: missing field entry_ip"),
             entryPort = entryPort ?: fail("$front: missing field entry_port"),
             protocol = protocol,
         )
     }
 
+    private fun readStaticIps(reader: JsonReader): List<HydraStaticIp> {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) fail("static_ips must be a list")
+        val staticIps = mutableListOf<HydraStaticIp>()
+        reader.beginArray()
+        while (reader.hasNext()) {
+            staticIps += readStaticIp(reader, "static IP ${staticIps.size + 1}")
+        }
+        reader.endArray()
+        return staticIps
+    }
+
+    private fun readStaticIp(
+        reader: JsonReader,
+        staticIp: String,
+    ): HydraStaticIp {
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) fail("$staticIp must be an object")
+        val seen = mutableSetOf<String>()
+        var server: String? = null
+        var exitPort: Int? = null
+        var entryIp: String? = null
+        var entryPort: Int? = null
+        reader.beginObject()
+        while (reader.hasNext()) {
+            val name = reader.nextName()
+            if (name !in STATIC_IP_FIELDS) fail("$staticIp: unknown field $name")
+            if (!seen.add(name)) fail("$staticIp: duplicate field $name")
+            val field = "$staticIp: $name"
+            when (name) {
+                "server" -> server = readIpv4(reader, field)
+                "exit_port" -> exitPort = readPort(reader, field)
+                "entry_ip" -> entryIp = readIpv4(reader, field)
+                "entry_port" -> entryPort = readPort(reader, field)
+            }
+        }
+        reader.endObject()
+        return HydraStaticIp(
+            server = server ?: fail("$staticIp: missing field server"),
+            exitPort = exitPort ?: fail("$staticIp: missing field exit_port"),
+            entryIp = entryIp ?: fail("$staticIp: missing field entry_ip"),
+            entryPort = entryPort ?: fail("$staticIp: missing field entry_port"),
+        )
+    }
+
     private fun validate(parsed: Parsed) {
         if (parsed.kind != HydraProfile.KIND) fail("unsupported profile kind \"${parsed.kind}\"")
-        if (parsed.version != HydraProfile.VERSION.toString()) fail("unsupported profile version ${parsed.version}")
+        val version2 = parsed.version == HydraProfile.VERSION.toString()
+        if (!version2 && parsed.version != HydraProfile.VERSION_STATIC_IPS.toString()) {
+            fail("unsupported profile version ${parsed.version}")
+        }
+        if (version2 && parsed.hasStaticIps) fail("static_ips needs profile version ${HydraProfile.VERSION_STATIC_IPS}")
         val fronts = parsed.profile.fronts
-        if (fronts.isEmpty()) fail("profile has no fronts")
+        val staticIps = parsed.profile.staticIps
+        if (fronts.isEmpty() && staticIps.isEmpty()) {
+            fail(if (version2) "profile has no fronts" else "profile has no fronts and no static IPs")
+        }
         val entries = mutableMapOf<String, String>()
         fronts.forEachIndexed { index, front ->
             val name = "front ${index + 1}"
             if (front.protocol != "wireguard") fail("$name: unsupported protocol \"${front.protocol}\"")
-            if (!isHostname(front.datacenter)) fail("$name: datacenter \"${front.datacenter}\" is not a hostname")
-            entries.put(front.entryEndpoint, front.datacenter)?.let { other ->
+            front.datacenter?.let { if (!isHostname(it)) fail("$name: datacenter \"$it\" is not a hostname") }
+            entries.put(front.entryEndpoint, front.target)?.let { other ->
                 fail(
                     "$name: entry ${front.entryEndpoint} already maps to $other",
                     "$name: entry ${front.redactedEntryEndpoint} already maps to $other",
+                )
+            }
+        }
+        val servers = mutableMapOf<String, HydraStaticIp>()
+        staticIps.forEachIndexed { index, staticIp ->
+            val name = "static IP ${index + 1}"
+            if (staticIp.server == "0.0.0.0") fail("$name: server can't be 0.0.0.0")
+            entries.put(staticIp.entryEndpoint, staticIp.server)?.let { other ->
+                fail(
+                    "$name: entry ${staticIp.entryEndpoint} already maps to $other",
+                    "$name: entry ${staticIp.redactedEntryEndpoint} already maps to $other",
+                )
+            }
+            servers.put(staticIp.server, staticIp)?.let { other ->
+                fail(
+                    "$name: ${staticIp.server} already has entry ${other.entryEndpoint}",
+                    "$name: ${staticIp.server} already has entry ${other.redactedEntryEndpoint}",
                 )
             }
         }

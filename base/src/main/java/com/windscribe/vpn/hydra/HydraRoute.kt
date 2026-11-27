@@ -7,20 +7,21 @@ package com.windscribe.vpn.hydra
 import com.windscribe.vpn.apppreference.PreferencesKeyConstants.PROTO_WIRE_GUARD
 
 /**
- * How a connect reaches a server list location whose datacenter a hydra front names. Such a location
- * is reached through its front, with WireGuard, or not at all: no other protocol or direct address.
+ * How a connect reaches a location a hydra entry fronts: a server list location whose datacenter a
+ * front names, or a static IP whose server a static IP entry names. Such a location is reached through
+ * its entry, with WireGuard, or not at all: no other protocol or direct address.
  */
 sealed interface HydraRoute {
-    val front: HydraFront
+    val entry: HydraEntry
 
-    /** WireGuard to a node of the datacenter, with [front]'s entry as the peer endpoint. */
+    /** WireGuard to the location, with [entry]'s address as the peer endpoint. */
     data class Through(
-        override val front: HydraFront,
+        override val entry: HydraEntry,
     ) : HydraRoute
 
     /** The user picked a protocol hydra cannot carry, so the connect is refused. */
     data class NeedsWireGuard(
-        override val front: HydraFront,
+        override val entry: HydraEntry,
     ) : HydraRoute
 
     companion object {
@@ -34,12 +35,29 @@ sealed interface HydraRoute {
             datacenterId: Int,
             protocol: String,
             protocolChosenByUser: Boolean,
+        ): HydraRoute? = through(profile?.frontFor(datacenterId), protocol, protocolChosenByUser)
+
+        /**
+         * @param server the static IP's WireGuard server, its [wireGuardServer].
+         * @return null when no static IP entry names the server: connect as without a profile.
+         */
+        fun decideForStaticIp(
+            profile: HydraProfile?,
+            server: String?,
+            protocol: String,
+            protocolChosenByUser: Boolean,
+        ): HydraRoute? = through(profile?.staticIpFor(server), protocol, protocolChosenByUser)
+
+        private fun through(
+            entry: HydraEntry?,
+            protocol: String,
+            protocolChosenByUser: Boolean,
         ): HydraRoute? {
-            val front = profile?.frontFor(datacenterId) ?: return null
+            entry ?: return null
             return if (protocol != PROTO_WIRE_GUARD && protocolChosenByUser) {
-                NeedsWireGuard(front)
+                NeedsWireGuard(entry)
             } else {
-                Through(front)
+                Through(entry)
             }
         }
     }

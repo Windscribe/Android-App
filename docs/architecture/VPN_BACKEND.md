@@ -445,19 +445,26 @@ that stays up says nothing.
 
 It runs for WireGuard only, and not for a user-supplied config, which answers to someone else.
 
-### A hydra-fronted datacenter
+### A hydra-fronted datacenter or static IP
 
 An imported hydra profile (Preferences → Connection) lists fronts: a private UDP entry
-(`entry_ip:entry_port`) and the datacenter behind it, named by its WireGuard hostname and its id. A
-front applies to a server list location when its `datacenter_id` equals the location's `Datacenter.id`
-(`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the datacenter id, which
-DNS changes don't move, and only logs the hostname. The node is picked as usual; WireGuard then dials
-the entry instead of the node, and hydra forwards to one of the datacenter's servers.
+(`entry_ip:entry_port`) and the datacenter behind it, named by its id and, optionally, its WireGuard
+hostname. A front applies to a server list location when its `datacenter_id` equals the location's
+`Datacenter.id` (`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the
+datacenter id, which DNS changes don't move, and only logs the hostname, or the id when the front has
+none. The node is picked as usual; WireGuard then dials the entry instead of the node, and hydra
+forwards to one of the datacenter's servers.
 
-A fronted datacenter is reached that way or not at all. Auto and network-rule protocols become
-WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs WireGuard"). The node
-retry stays on the entry, the protocol walk does not run, `shouldSwitchProtocol` stays off, and a
-final failure says "Can't reach your hydra server". Static IPs and custom configs ignore the profile.
+A version 3 profile can also list static IP entries: an entry and the WireGuard server of one of the
+user's static IPs (`server`). One applies to a static IP when `server` equals the address the app dials
+for it over WireGuard (`StaticRegion.wireGuardServer`: the node's `ip3`, which is also its `wg_ip`;
+`HydraRoute.decideForStaticIp`). WireGuard then dials the entry with the static IP's own key and
+parameters, and hydra forwards to that server.
+
+A fronted datacenter or mapped static IP is reached that way or not at all. Auto and network-rule
+protocols become WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs
+WireGuard"). The node retry stays on the entry, the protocol walk does not run, `shouldSwitchProtocol`
+stays off, and a final failure says "Can't reach your hydra server". Custom configs ignore the profile.
 
 A refusal is decided before a connect starts — `WindVpnController.refusedByHydra`, which
 `AutoConnectionManager` asks ahead of every attempt the user's own protocol drives — or the handover

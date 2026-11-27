@@ -179,7 +179,7 @@ class AutoConnectionManagerHydraTest {
 
     @Test
     fun `a refused connect ends the walk without the unreachable error`() {
-        every { controller.hydraRouteOf(any()) } returns HydraRoute.NeedsWireGuard(route.front)
+        every { controller.hydraRouteOf(any()) } returns HydraRoute.NeedsWireGuard(route.entry)
         failure = VPNState.ErrorType.ConnectRefused
 
         connect()

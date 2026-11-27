@@ -24,9 +24,11 @@ import com.windscribe.vpn.backend.tunnel.VpnServiceGate
 import com.windscribe.vpn.backend.tunnel.WindscribeVpnService
 import com.windscribe.vpn.commonutils.ThreadSafeList
 import com.windscribe.vpn.commonutils.WindUtilities
-import com.windscribe.vpn.hydra.HydraFront
+import com.windscribe.vpn.hydra.HydraEntry
 import com.windscribe.vpn.hydra.HydraProfile
 import com.windscribe.vpn.hydra.HydraRoute
+import com.windscribe.vpn.hydra.HydraStaticIp
+import com.windscribe.vpn.hydra.wireGuardPeerEndpoint
 import com.windscribe.vpn.localdatabase.LocalDbInterface
 import com.windscribe.vpn.repository.AdvanceParameterRepository
 import com.windscribe.vpn.repository.HydraProfileRepository
@@ -34,7 +36,9 @@ import com.windscribe.vpn.repository.LocationRepository
 import com.windscribe.vpn.serverlist.entity.Datacenter
 import com.windscribe.vpn.serverlist.entity.DatacenterAndLocation
 import com.windscribe.vpn.serverlist.entity.Favourite
+import com.windscribe.vpn.serverlist.entity.NodeStatic
 import com.windscribe.vpn.serverlist.entity.Server
+import com.windscribe.vpn.serverlist.entity.StaticRegion
 import com.windscribe.vpn.state.ConnectionPolicy
 import com.windscribe.vpn.state.VPNConnectionStateManager
 import io.mockk.coEvery
@@ -82,7 +86,11 @@ class WindVpnControllerHydraTest {
 
     /** Every profile built, as "protocol host", in order. */
     private val built = mutableListOf<String>()
-    private val wireGuardFronts = mutableListOf<HydraFront?>()
+    private val wireGuardFronts = mutableListOf<HydraEntry?>()
+
+    /** The WireGuard peer endpoint and server key of every WireGuard profile built, in order. */
+    private val dialed = mutableListOf<String>()
+    private val serverKeys = mutableListOf<String>()
     private val launched = mutableListOf<String>()
     private val errors = mutableListOf<Triple<Int, Int, String>>()
 
@@ -137,7 +145,9 @@ class WindVpnControllerHydraTest {
         coEvery { locationRepository.updateLocation() } returns 7
         coEvery { profileCreator.createVpnProfileFromWireGuardProfile(any(), any(), any(), any()) } answers {
             built += "$PROTO_WIRE_GUARD ${secondArg<VPNParameters>().hostName}"
-            wireGuardFronts += arg<HydraFront?>(3)
+            wireGuardFronts += arg<HydraEntry?>(3)
+            dialed += wireGuardPeerEndpoint(arg(3), secondArg<VPNParameters>().stealthIp, thirdArg<ProtocolInformation>().port)
+            serverKeys += secondArg<VPNParameters>().publicKey
             "Toronto - The 6"
         }
         every { profileCreator.createIkEV2Profile(any(), any(), any()) } answers {
@@ -225,7 +235,7 @@ class WindVpnControllerHydraTest {
             controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
 
             assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
-            assertEquals("yyz-7-wg.example.com", wireGuardFronts.single()?.datacenter)
+            assertEquals("yyz-7-wg.example.com", wireGuardFronts.single()?.target)
             assertAllThroughTheEntry()
         }
 
@@ -476,4 +486,203 @@ class WindVpnControllerHydraTest {
         assertEquals("203.0.113.***:51820", front.redactedEntryEndpoint)
         assertEquals("203.0.113.5:51820", front.entryEndpoint)
     }
+
+    /** Fronts datacenter 7 and maps the static IP whose WireGuard server is 198.51.100.70. */
+    private val staticIpProfile =
+        """
+        {"version":3,"kind":"windscribe.hydra.profile","fronts":[{
+          "datacenter":"yyz-7-wg.example.com","datacenter_id":7,"exit_port":443,
+          "entry_ip":"203.0.113.5","entry_port":51820}],"static_ips":[{
+          "server":"198.51.100.70","exit_port":443,"entry_ip":"203.0.113.5","entry_port":8443}]}
+        """.trimIndent()
+
+    /** Selects the user's static IP 7, whose WireGuard server is [server]; its `wgIp` differs, so a match on it would show. */
+    private fun selectStaticIp(server: String = "198.51.100.70") {
+        every { WindUtilities.getSourceTypeBlocking() } returns SelectedLocationType.StaticIp
+        every { preferences.hydraProfileJson } returns staticIpProfile
+        coEvery { localDb.getStaticRegionByIDAsync(7) } returns
+            StaticRegion().apply {
+                id = 7
+                cityName = "Toronto"
+                staticIp = "198.51.100.20"
+                wgPubKey = "static-ip-key"
+                wgIp = "192.0.2.99"
+                nodeStatic = NodeStatic(hostname = "ca-static-1.example", ip = "192.0.2.70", ip2 = "198.51.100.71", ip3 = server)
+            }
+    }
+
+    @Test
+    fun `a WireGuard connect to a mapped static IP dials its entry with the static IP's own key`() =
+        runTest {
+            selectStaticIp()
+
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-static-1.example"), built)
+            assertEquals(listOf(HydraStaticIp("198.51.100.70", 443, "203.0.113.5", 8443)), wireGuardFronts)
+            assertEquals(listOf("203.0.113.5:8443"), dialed)
+            assertEquals(listOf("static-ip-key"), serverKeys)
+            assertEquals(listOf(PROTO_WIRE_GUARD), launched)
+        }
+
+    @Test
+    fun `a static IP entry applies on the address the app dials for the static IP and on no other`() =
+        runTest {
+            selectStaticIp()
+            val controller = controller()
+            for (other in listOf("192.0.2.99", "192.0.2.70", "198.51.100.71")) {
+                every { preferences.hydraProfileJson } returns staticIpProfile.replace("198.51.100.70", other)
+                controller.connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+            }
+            every { preferences.hydraProfileJson } returns staticIpProfile
+            controller.connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+
+            assertEquals(List(3) { "198.51.100.70:443" } + "203.0.113.5:8443", dialed)
+            assertEquals(listOf(null, null, null, HydraStaticIp("198.51.100.70", 443, "203.0.113.5", 8443)), wireGuardFronts)
+        }
+
+    /** What auto-connect asks: no protocol stated, and manual mode makes the app's pick the user's own. */
+    @Test
+    fun `manual mode on another protocol at a mapped static IP is refused, as at a fronted location`() =
+        runTest {
+            selectStaticIp()
+            every { preferences.connectionMode } returns CONNECTION_MODE_MANUAL
+            every { preferences.savedProtocol } returns PROTO_IKev2
+            appPicks(PROTO_IKev2)
+            val connectionId = UUID.randomUUID()
+            val controller = controller()
+
+            assertTrue(controller.refusedByHydra(null, protocolChosenByUser = false))
+            controller.connect(ConnectSource.App, connectionId, protocol(PROTO_IKev2))
+
+            assertTrue(built.isEmpty())
+            assertTrue(launched.isEmpty())
+            val needsWireGuard =
+                Triple(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, "Toronto 198.51.100.20")
+            assertEquals(listOf(needsWireGuard, needsWireGuard), errors)
+            assertTrue(controller.hydraRouteOf(connectionId) is HydraRoute.NeedsWireGuard)
+            assertEquals(listOf(ConnectionPolicy.SessionEnd.ConnectRefused), ends)
+        }
+
+    @Test
+    fun `a static IP the profile does not map connects directly, with any protocol`() =
+        runTest {
+            selectStaticIp(server = "198.51.100.99")
+            val controller = controller()
+
+            controller.connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+            controller.connect(ConnectSource.User, protocolInformation = protocol(PROTO_IKev2), protocolChosenByUser = true)
+
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-static-1.example", "$PROTO_IKev2 ca-static-1.example"), built)
+            assertEquals(listOf("198.51.100.99:443"), dialed)
+            assertNull(wireGuardFronts.single())
+            assertEquals(listOf(PROTO_WIRE_GUARD, PROTO_IKev2), launched)
+            assertFalse(controller.refusedByHydra(protocol(PROTO_IKev2), protocolChosenByUser = true))
+            assertTrue(errors.isEmpty())
+        }
+
+    @Test
+    fun `no attempt at a mapped static IP reaches another protocol or address`() =
+        runTest {
+            selectStaticIp()
+            val controller = controller()
+            val attempts = listOf(PROTO_WIRE_GUARD to 0, PROTO_WIRE_GUARD to 1, PROTO_IKev2 to 0, PROTO_UDP to 0, PROTO_STEALTH to 0)
+
+            for ((name, attempt) in attempts) {
+                controller.connect(ConnectSource.App, protocolInformation = protocol(name), attempt = attempt)
+            }
+
+            assertEquals(List(attempts.size) { "$PROTO_WIRE_GUARD ca-static-1.example" }, built)
+            assertEquals(List(attempts.size) { "203.0.113.5:8443" }, dialed)
+            assertEquals(List(attempts.size) { PROTO_WIRE_GUARD }, launched)
+            assertTrue(errors.isEmpty())
+        }
+
+    @Test
+    fun `a protocol other than WireGuard picked by the user at a mapped static IP is refused`() =
+        runTest {
+            selectStaticIp()
+            val connectionId = UUID.randomUUID()
+            val controller = controller()
+
+            assertTrue(controller.refusedByHydra(protocol(PROTO_IKev2), protocolChosenByUser = true))
+            controller.connect(ConnectSource.User, connectionId, protocol(PROTO_IKev2), protocolChosenByUser = true)
+
+            assertTrue(built.isEmpty())
+            assertTrue(launched.isEmpty())
+            val needsWireGuard =
+                Triple(R.string.hydra_needs_wireguard_title, R.string.hydra_needs_wireguard_message, "Toronto 198.51.100.20")
+            assertEquals(listOf(needsWireGuard, needsWireGuard), errors)
+            assertTrue(controller.hydraRouteOf(connectionId) is HydraRoute.NeedsWireGuard)
+            assertEquals(listOf(ConnectionPolicy.SessionEnd.ConnectRefused), ends)
+            assertFalse(controller.refusedByHydra(protocol(PROTO_WIRE_GUARD), protocolChosenByUser = true))
+        }
+
+    @Test
+    fun `a failed connect through a static IP's entry reports the hydra server`() =
+        runTest {
+            selectStaticIp()
+            val connectionId = UUID.randomUUID()
+            val controller = controller()
+            controller.connect(ConnectSource.App, connectionId, protocol(PROTO_WIRE_GUARD))
+
+            controller.onConnectFailed(connectionId)
+
+            assertTrue(controller.hydraRouteOf(connectionId) is HydraRoute.Through)
+            assertEquals(
+                listOf(Triple(R.string.hydra_unreachable_title, R.string.hydra_unreachable_message, "203.0.113.5:8443")),
+                errors,
+            )
+        }
+
+    @Test
+    fun `static IP entries leave datacenter fronts as they are`() =
+        runTest {
+            every { preferences.hydraProfileJson } returns staticIpProfile
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+            // A static IP entry on the address of a datacenter's node does not apply to that datacenter.
+            every { preferences.hydraProfileJson } returns
+                staticIpProfile
+                    .replace("\"datacenter_id\":7", "\"datacenter_id\":14")
+                    .replace("198.51.100.70", nodes[0].ip3)
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+
+            assertEquals(List(2) { "$PROTO_WIRE_GUARD ca-056.example" }, built)
+            assertEquals(listOf("203.0.113.5:51820", "${nodes[0].ip3}:443"), dialed)
+            assertEquals("yyz-7-wg.example.com", wireGuardFronts.first()?.target)
+            assertNull(wireGuardFronts.last())
+        }
+
+    @Test
+    fun `a profile change that maps or unmaps the connected static IP reconnects, and no other does`() =
+        runTest {
+            selectStaticIp()
+            vpnStateManager.state.let { (it as MutableStateFlow).value = VPNState(VPNState.Status.Connected) }
+            val mapped = HydraProfile.parse(staticIpProfile)
+            val frontOnly = HydraProfile.parse(profile)
+            val otherEntry = HydraProfile.parse(staticIpProfile.replace("8443", "9443"))
+            val controller = controller()
+
+            controller.onHydraProfileChanged(null, frontOnly)
+            controller.onHydraProfileChanged(mapped, mapped)
+            coVerify(exactly = 0) { autoConnectionManager.connectInForeground(any()) }
+
+            controller.onHydraProfileChanged(frontOnly, mapped)
+            controller.onHydraProfileChanged(mapped, otherEntry)
+            controller.onHydraProfileChanged(mapped, null)
+            coVerify(exactly = 3) { autoConnectionManager.connectInForeground(ConnectSource.SessionRefresh) }
+        }
+
+    @Test
+    fun `a front with only its datacenter id and entry takes its datacenter through the entry`() =
+        runTest {
+            every { preferences.hydraProfileJson } returns
+                """{"version":2,"kind":"windscribe.hydra.profile","fronts":[{"datacenter_id":7,"entry_ip":"203.0.113.5","entry_port":51820}]}"""
+
+            controller().connect(ConnectSource.User, protocolInformation = protocol(PROTO_WIRE_GUARD))
+
+            assertEquals(listOf("$PROTO_WIRE_GUARD ca-056.example"), built)
+            assertEquals(listOf("203.0.113.5:51820"), dialed)
+            assertEquals("datacenter 7", wireGuardFronts.single()?.target)
+        }
 }

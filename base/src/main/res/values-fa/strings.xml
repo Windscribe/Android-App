@@ -730,4 +730,5 @@
         <item quantity="one">+%d مکان دیگر</item>
         <item quantity="other">+%d مکان دیگر</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (در میان IPهای ثابت شما نیست)</string>
 </resources>

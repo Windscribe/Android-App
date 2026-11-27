@@ -734,4 +734,5 @@
         <item quantity="one">+%d और स्थान</item>
         <item quantity="other">+%d और स्थान</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (आपके स्थैतिक IP में नहीं है)</string>
 </resources>

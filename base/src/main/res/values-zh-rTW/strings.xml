@@ -734,4 +734,5 @@
         <item quantity="one">+%d 個其他地點</item>
         <item quantity="other">+%d 個其他地點</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s（不在你的靜態 IP 中）</string>
 </resources>

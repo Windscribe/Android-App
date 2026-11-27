@@ -732,4 +732,5 @@
         <item quantity="one">+%d ακόμη τοποθεσία</item>
         <item quantity="other">+%d ακόμη τοποθεσίες</item>
     </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (δεν υπάρχει στις στατικές IP σας)</string>
 </resources>

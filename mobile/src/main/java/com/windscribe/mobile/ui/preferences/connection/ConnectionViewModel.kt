@@ -132,7 +132,7 @@ abstract class ConnectionViewModel : ViewModel() {
 
     abstract val hydraProfile: StateFlow<HydraProfile?>
 
-    /** What [hydraProfile] fronts, named against the server list. */
+    /** What [hydraProfile] fronts, named against the server list and the user's static IPs. */
     abstract val hydraLocations: StateFlow<List<HydraLocationLine>>
 
     /** Why the last import was refused, for as long as nothing replaced or removed the profile. */
@@ -674,7 +674,10 @@ class ConnectionViewModelImpl
         }
 
         private suspend fun showHydraProfile(profile: HydraProfile?) {
-            _hydraLocations.value = profile?.locationLines(localDbInterface.getDatacentersAsync()).orEmpty()
+            _hydraLocations.value =
+                profile
+                    ?.locationLines(localDbInterface.getDatacentersAsync(), localDbInterface.getAllStaticRegions())
+                    .orEmpty()
             _hydraProfile.value = profile
             _hydraProfileUnusable.value = profile == null && hydraProfileRepository.hasUnusableProfile()
         }
