@@ -87,11 +87,10 @@ lane :publishToPlayStoreInternal do
     skip_upload_metadata: true,
     skip_upload_images: true,
     skip_upload_screenshots: true,
-    aab_paths: Actions.lane_context[SharedValues::GRADLE_ALL_AAB_OUTPUT_PATHS],
-    mapping_paths: [
-      "mobile/build/outputs/mapping/googleRelease/mapping.txt",
-      "tv/build/outputs/mapping/googleRelease/mapping.txt"
-    ]
+    # Each AAB carries its own R8 mapping and native symbol tables in BUNDLE-METADATA. Passing
+    # mapping_paths makes supply upload every file against every version code, so TV's mapping
+    # overwrites mobile's.
+    aab_paths: Actions.lane_context[SharedValues::GRADLE_ALL_AAB_OUTPUT_PATHS]
   )
 
   UI.success("✅ Published to Play Store Internal testing track")

@@ -717,4 +717,22 @@ Für maximale Sicherheit vermeiden Sie die Nutzung dieses Geräts in nicht vertr
     <string name="qr_generation_failed">QR-Code konnte nicht erstellt werden</string>
     <string name="subscription_payment_issue">Problem mit der Abo-Zahlung</string>
     <string name="subscription_payment_issue_description">Ihre Abo-Zahlung erfordert Aufmerksamkeit. Öffnen Sie Google Play, um Ihre Zahlungsmethode zu überprüfen.</string>
+    <string name="hydra_profile">hydra-Profil</string>
+    <string name="hydra_profile_explainer">Über einen privaten hydra-Server mit Windscribe verbinden. Gilt für WireGuard.</string>
+    <string name="hydra_profile_remove">Entfernen</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (nicht in der Serverliste)</string>
+    <string name="hydra_profile_all_locations">Alle Standorte</string>
+    <string name="hydra_profile_select_location">Wähle diesen Standort, um über deinen hydra-Server zu verbinden.</string>
+    <string name="hydra_profile_select_one_of_locations">Wähle einen dieser Standorte, um über deinen hydra-Server zu verbinden.</string>
+    <string name="hydra_profile_import_failed">hydra-Profil konnte nicht importiert werden: %1$s</string>
+    <string name="hydra_unreachable_title">Dein hydra-Server ist nicht erreichbar</string>
+    <string name="hydra_unreachable_message">Windscribe konnte keine Verbindung über den hydra-Server unter %1$s herstellen. Prüfe, ob er läuft (hydra doctor), oder entferne das hydra-Profil unter Einstellungen → Verbindung, um ohne ihn zu verbinden.</string>
+    <string name="hydra_needs_wireguard_title">hydra benötigt WireGuard</string>
+    <string name="hydra_profile_not_in_use">Das importierte hydra-Profil wird nicht verwendet. Diese App-Version kann es nicht lesen. Entferne es und importiere es erneut.</string>
+    <string name="hydra_needs_wireguard_message">%1$s ist so eingestellt, dass über deinen hydra-Server verbunden wird, der nur mit WireGuard funktioniert. Wähle WireGuard oder Auto, oder entferne das hydra-Profil unter Einstellungen → Verbindung.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d weiterer Standort</item>
+        <item quantity="other">+%d weitere Standorte</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (nicht unter deinen statischen IPs)</string>
 </resources>

@@ -717,4 +717,22 @@
     <string name="qr_generation_failed">QR コードを生成できませんでした</string>
     <string name="subscription_payment_issue">サブスクリプションのお支払いに問題があります</string>
     <string name="subscription_payment_issue_description">サブスクリプションのお支払いに確認が必要です。Google Play を開いてお支払い方法をご確認ください。</string>
+    <string name="hydra_profile">hydraプロファイル</string>
+    <string name="hydra_profile_explainer">プライベートなhydraサーバー経由でWindscribeに接続します。WireGuardに適用されます。</string>
+    <string name="hydra_profile_remove">削除</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s（サーバーリストにありません）</string>
+    <string name="hydra_profile_all_locations">すべての場所</string>
+    <string name="hydra_profile_select_location">hydraサーバー経由で接続するには、この場所を選択してください。</string>
+    <string name="hydra_profile_select_one_of_locations">hydraサーバー経由で接続するには、これらの場所のいずれかを選択してください。</string>
+    <string name="hydra_profile_import_failed">hydraプロファイルをインポートできませんでした: %1$s</string>
+    <string name="hydra_unreachable_title">hydraサーバーに到達できません</string>
+    <string name="hydra_unreachable_message">Windscribeは%1$sのhydraサーバー経由で接続できませんでした。サーバーが稼働しているか確認するか（hydra doctor）、設定 → 接続でhydraプロファイルを削除して、hydraなしで接続してください。</string>
+    <string name="hydra_needs_wireguard_title">hydraにはWireGuardが必要です</string>
+    <string name="hydra_profile_not_in_use">インポートしたhydraプロファイルは使用されていません。このバージョンのアプリでは読み込めません。削除してから、もう一度インポートしてください。</string>
+    <string name="hydra_needs_wireguard_message">%1$sはhydraサーバー経由で接続するよう設定されていますが、hydraはWireGuardでのみ動作します。WireGuardまたは自動を選択するか、設定 → 接続でhydraプロファイルを削除してください。</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">他%dか所</item>
+        <item quantity="other">他%dか所</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s（お使いの静的IPにありません）</string>
 </resources>

@@ -30,6 +30,7 @@ class ConnectionPolicyTest {
         activeProtocol: Pair<String, String>? = null,
         isSystemLockdownEnabled: Boolean = false,
         isConnectingToConfigured: Boolean = false,
+        isFailoverActive: Boolean = false,
     ) = PolicyInput(
         isAutoSecureOn = isAutoSecureOn,
         isNetworkStoodDown = isNetworkStoodDown,
@@ -47,6 +48,7 @@ class ConnectionPolicyTest {
         activeProtocol = activeProtocol,
         isSystemLockdownEnabled = isSystemLockdownEnabled,
         isConnectingToConfigured = isConnectingToConfigured,
+        isFailoverActive = isFailoverActive,
     )
 
     // --------------------------------------------------------------- shouldConnectOnStart
@@ -447,6 +449,13 @@ class ConnectionPolicyTest {
         )
     }
 
+    /** Between a walk's attempts the status is Disconnected; connecting there supersedes it. */
+    @Test
+    fun `does not connect while failover is driving`() {
+        assertFalse(ConnectionPolicy.shouldAutoConnect(input(isFailoverActive = true)))
+        assertTrue(ConnectionPolicy.shouldAutoConnect(input()))
+    }
+
     /** Watching is the state we are *supposed* to connect out of. */
     @Test
     fun `connects while watching for a secured network`() {
@@ -797,6 +806,12 @@ class ConnectionPolicyTest {
         assertFalse(ConnectionPolicy.shouldSwitchProtocol(preferred(want = null)))
     }
 
+    /** A hydra front carries WireGuard only, so a switch would land back on the same front. */
+    @Test
+    fun `does not switch a connection that goes through hydra`() {
+        assertFalse(ConnectionPolicy.shouldSwitchProtocol(preferred().copy(isThroughHydra = true)))
+    }
+
     @Test
     fun `does not switch on a network we are not securing`() {
         assertFalse(ConnectionPolicy.shouldSwitchProtocol(preferred(isAutoSecureOn = false)))
@@ -844,6 +859,16 @@ class ConnectionPolicyTest {
         listOf(SessionEnd.UserDisconnect, SessionEnd.UserTurnOff, SessionEnd.UserPause).forEach {
             assertFalse("$it", ConnectionPolicy.shouldBlockOutsideVpn(blocking(), it))
         }
+    }
+
+    /** Nothing was attempted, and the way out is a setting rather than a retry. */
+    @Test
+    fun `does not block a connect the settings refused`() {
+        assertFalse(ConnectionPolicy.shouldBlockOutsideVpn(blocking(), SessionEnd.ConnectRefused))
+        assertEquals(
+            ServiceMode.Failed(blocking = false),
+            ConnectionPolicy.serviceModeAfterSession(input(), SessionEnd.ConnectRefused),
+        )
     }
 
     /** The exclusion has to mean something: "do not secure me here" cannot mean "block me here". */

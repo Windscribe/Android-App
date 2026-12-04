@@ -717,4 +717,24 @@
     <string name="qr_generation_failed">Не удалось создать QR-код</string>
     <string name="subscription_payment_issue">Проблема с оплатой подписки</string>
     <string name="subscription_payment_issue_description">Оплата подписки требует внимания. Откройте Google Play, чтобы проверить способ оплаты.</string>
+    <string name="hydra_profile">Профиль hydra</string>
+    <string name="hydra_profile_explainer">Подключение к Windscribe через частный сервер hydra. Работает с WireGuard.</string>
+    <string name="hydra_profile_remove">Удалить</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (нет в списке серверов)</string>
+    <string name="hydra_profile_all_locations">Все локации</string>
+    <string name="hydra_profile_select_location">Выберите эту локацию, чтобы подключиться через ваш сервер hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Выберите одну из этих локаций, чтобы подключиться через ваш сервер hydra.</string>
+    <string name="hydra_profile_import_failed">Не удалось импортировать профиль hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Нет связи с вашим сервером hydra</string>
+    <string name="hydra_unreachable_message">Windscribe не удалось подключиться через сервер hydra по адресу %1$s. Убедитесь, что он запущен (hydra doctor), или удалите профиль hydra в разделе Настройки → Связь, чтобы подключаться без него.</string>
+    <string name="hydra_needs_wireguard_title">Для hydra нужен WireGuard</string>
+    <string name="hydra_profile_not_in_use">Импортированный профиль hydra не используется: эта версия приложения не может его прочитать. Удалите его и импортируйте заново.</string>
+    <string name="hydra_needs_wireguard_message">%1$s настроен на подключение через ваш сервер hydra, который работает только с WireGuard. Выберите WireGuard или Авто либо удалите профиль hydra в разделе Настройки → Связь.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">Ещё %d локация</item>
+        <item quantity="few">Ещё %d локации</item>
+        <item quantity="many">Ещё %d локаций</item>
+        <item quantity="other">Ещё %d локации</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (нет среди ваших статических IP)</string>
 </resources>

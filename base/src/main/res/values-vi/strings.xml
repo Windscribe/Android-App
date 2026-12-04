@@ -717,4 +717,22 @@ Dữ liệu vị trí của bạn vẫn ở trên thiết bị của bạn và c
     <string name="qr_generation_failed">Không thể tạo mã QR</string>
     <string name="subscription_payment_issue">Sự cố thanh toán gói đăng ký</string>
     <string name="subscription_payment_issue_description">Thanh toán gói đăng ký của bạn cần được xem lại. Mở Google Play để kiểm tra phương thức thanh toán.</string>
+    <string name="hydra_profile">Hồ sơ hydra</string>
+    <string name="hydra_profile_explainer">Kết nối với Windscribe qua máy chủ hydra riêng. Áp dụng cho WireGuard.</string>
+    <string name="hydra_profile_remove">Xóa</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (không có trong danh sách máy chủ)</string>
+    <string name="hydra_profile_all_locations">Tất cả địa điểm</string>
+    <string name="hydra_profile_select_location">Chọn địa điểm này để kết nối qua máy chủ hydra của bạn.</string>
+    <string name="hydra_profile_select_one_of_locations">Chọn một trong các địa điểm này để kết nối qua máy chủ hydra của bạn.</string>
+    <string name="hydra_profile_import_failed">Không thể nhập hồ sơ hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Không thể kết nối tới máy chủ hydra của bạn</string>
+    <string name="hydra_unreachable_message">Windscribe không thể kết nối qua máy chủ hydra tại %1$s. Hãy kiểm tra xem máy chủ có đang chạy không (hydra doctor), hoặc xóa hồ sơ hydra trong Sở thích → Kết nối để kết nối mà không dùng nó.</string>
+    <string name="hydra_needs_wireguard_title">hydra cần WireGuard</string>
+    <string name="hydra_profile_not_in_use">Hồ sơ hydra đã nhập không được sử dụng. Phiên bản ứng dụng này không đọc được hồ sơ. Hãy xóa và nhập lại.</string>
+    <string name="hydra_needs_wireguard_message">%1$s được đặt để kết nối qua máy chủ hydra của bạn, vốn chỉ hoạt động với WireGuard. Hãy chọn WireGuard hoặc Tự động, hoặc xóa hồ sơ hydra trong Sở thích → Kết nối.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d địa điểm khác</item>
+        <item quantity="other">+%d địa điểm khác</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (không có trong các IP tĩnh của bạn)</string>
 </resources>

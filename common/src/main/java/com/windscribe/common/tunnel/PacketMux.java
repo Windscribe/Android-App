@@ -10,10 +10,14 @@ import static android.system.OsConstants.EBADF;
 import static android.system.OsConstants.ECONNRESET;
 import static android.system.OsConstants.EINTR;
 import static android.system.OsConstants.EPIPE;
+import static android.system.OsConstants.POLLERR;
+import static android.system.OsConstants.POLLHUP;
 import static android.system.OsConstants.POLLIN;
+import static android.system.OsConstants.POLLNVAL;
 import static android.system.OsConstants.SOCK_SEQPACKET;
 
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.StructPollfd;
@@ -79,6 +83,8 @@ public final class PacketMux {
     private static final long HEALTHY_RUN_NANOS = 30L * 1_000_000_000L;
     /** Headroom over the MTU so an oversized frame is read rather than silently truncated. */
     private static final int BUFFER_HEADROOM = 512;
+    /** Packets a pump forwards per poll before re-reading its snapshot; bounds a swap's delay. */
+    private static final int DRAIN_BUDGET = 64;
 
     public enum State {
         /** Packets move between the TUN and the attached engine. */
@@ -100,6 +106,15 @@ public final class PacketMux {
             this.state = state;
             this.egressPackets = egressPackets;
             this.ingressPackets = ingressPackets;
+        }
+
+        /**
+         * Engine counters standing in for plaintext while the mux is bypassed. Callers take deltas
+         * and test against zero, so bytes substitute for packets. These include keepalives, so an
+         * idle tunnel reads as carrying rather than silent -- it cannot fake a broken tunnel.
+         */
+        public static Traffic fromEngineCounters(long txBytes, long rxBytes) {
+            return new Traffic(State.FORWARD, txBytes, rxBytes);
         }
     }
 
@@ -174,6 +189,12 @@ public final class PacketMux {
     private volatile boolean running;
     @Nullable private Thread egressPump;
     @Nullable private Thread ingressPump;
+
+    /** Set while an engine holds a dup of the TUN and the pumps are out of the packet path. */
+    private volatile boolean bypassed;
+
+    /** The TUN while bypassed, held outside the snapshot so the pumps cannot read it. */
+    @Nullable private FileDescriptor bypassTun;
 
     /** Mux's own end of the live engine socketpair. Closed only after a successful quiesce. */
     @Nullable private ParcelFileDescriptor engineMuxSide;
@@ -278,6 +299,14 @@ public final class PacketMux {
      */
     public synchronized void setTun(FileDescriptor tun, int mtu) {
         Snapshot cur = snapshot.get();
+        if (bypassed) {
+            // Only a fresh attach can hand the engine a new dup, so swapping the snapshot would
+            // leave it writing into a dead interface. Rebuild the session instead.
+            bypassTun = tun;
+            log.error("TUN replaced while an engine holds it directly; the session must be rebuilt");
+            listener.onMuxFailure("TUN replaced under a direct engine");
+            return;
+        }
         quiesce(new Snapshot(State.DROP, null, cur.engine, cur.epoch + 1, mtu), "setTun");
         publishAndWake(new Snapshot(cur.state, tun, cur.engine, snapshot.get().epoch + 1, mtu));
         // WindscribeVpnService and TunnelManager log these at info, with the detail these lack.
@@ -292,6 +321,37 @@ public final class PacketMux {
      *
      * @return the descriptor to hand to {@link VpnEngine#start}. The engine owns and closes it.
      */
+    /**
+     * Hands the engine a dup of the TUN, keeping the pumps out of the packet path. The engine closes
+     * its dup, so the host's TUN survives and the next engine gets a fresh one.
+     *
+     * <p>While bypassed {@link #traffic} sees no plaintext and its counters stop advancing; callers
+     * watching them must fall back to the engine's own.
+     *
+     * @return a dup of the TUN, owned and closed by the engine.
+     */
+    public synchronized ParcelFileDescriptor attachEngineDirect() throws ErrnoException, IOException {
+        detachEngine();
+
+        Snapshot cur = snapshot.get();
+        if (cur.tun == null) {
+            throw new IOException("no TUN to hand over");
+        }
+        ParcelFileDescriptor engineSide = ParcelFileDescriptor.dup(cur.tun);
+        bypassTun = cur.tun;
+        bypassed = true;
+        // The TUN must leave the snapshot: DROP drains rather than parks, so an egress pump left
+        // holding it would race the engine for outbound packets and discard what it won.
+        quiesce(new Snapshot(State.DROP, null, null, cur.epoch + 1, cur.mtu), "attachEngineDirect");
+        log.info("engine attached directly to the TUN; the mux is out of the packet path");
+        return engineSide;
+    }
+
+    /** True while an engine holds the TUN directly and no packet passes through this process. */
+    public synchronized boolean isBypassed() {
+        return bypassed;
+    }
+
     public synchronized ParcelFileDescriptor attachEngine() throws ErrnoException, IOException {
         detachEngine();
 
@@ -338,6 +398,15 @@ public final class PacketMux {
      */
     public synchronized void detachEngine() {
         Snapshot cur = snapshot.get();
+        if (bypassed) {
+            // The engine closes its own dup; put the TUN back so DROP drains apps again.
+            bypassed = false;
+            FileDescriptor restored = bypassTun;
+            bypassTun = null;
+            publishAndWake(new Snapshot(State.DROP, restored, null, cur.epoch + 1, cur.mtu));
+            log.debug("direct engine detached; the mux owns the packet path again");
+            return;
+        }
         if (cur.engine == null && engineMuxSide == null) {
             return;
         }
@@ -361,6 +430,16 @@ public final class PacketMux {
         long egressPackets = forwardedEgress.get();
         long ingressPackets = forwardedIngress.get();
         return new Traffic(state, egressPackets, ingressPackets);
+    }
+
+    /**
+     * Parks both pumps so they stop polling descriptors the caller is about to close. Does not join,
+     * unlike {@link #stop}, so it is safe on the main thread.
+     */
+    public synchronized void releaseDescriptors() {
+        Snapshot cur = snapshot.get();
+        publishAndWake(new Snapshot(State.DROP, null, null, cur.epoch + 1, cur.mtu));
+        log.debug("descriptors released; pumps parked until they are stopped");
     }
 
     public synchronized void stop() {
@@ -468,6 +547,10 @@ public final class PacketMux {
      */
     private static native int nativeSetNonBlocking(int fd);
 
+    /** @return packets forwarded, or -1 if the descriptor is gone and the snapshot must be re-read. */
+    private static native int nativeDrain(int srcFd, int dstFd, int maxLen, int budget);
+
+
     private void poke(@Nullable FileDescriptor writeEnd) {
         if (writeEnd == null) {
             return;
@@ -501,7 +584,15 @@ public final class PacketMux {
     // ---------------------------------------------------------------- pumps
 
     private Thread startPump(Direction dir) {
-        Thread t = new Thread(() -> supervise(dir), "PacketMux-" + dir);
+        Thread t = new Thread(() -> {
+            // These two threads bound the tunnel's throughput.
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
+            } catch (RuntimeException e) {
+                log.warn("could not raise " + dir + " pump priority: " + e.getMessage());
+            }
+            supervise(dir);
+        }, "PacketMux-" + dir);
         t.setDaemon(true);
         t.start();
         return t;
@@ -549,12 +640,22 @@ public final class PacketMux {
         int localEpoch = -1;
         byte[] buf = null;
 
+        // Dup'd per epoch: no public way to get the int out of a FileDescriptor before API 31.
+        // The pump's own, so closing them touches neither the TUN nor the engine's end.
+        ParcelFileDescriptor srcDup = null;
+        ParcelFileDescriptor dstDup = null;
+        /** Source hung up with nothing left; park until the epoch brings another. */
+        boolean deadSource = false;
+        int srcRaw = -1;
+        int dstRaw = -1;
+
         StructPollfd srcPfd = new StructPollfd();
         StructPollfd wakePfd = new StructPollfd();
         wakePfd.fd = wakeupRead;
         wakePfd.events = (short) POLLIN;
         StructPollfd[] pfds = new StructPollfd[]{srcPfd, wakePfd};
 
+        try {
         while (running) {
             Snapshot s = snapshot.get();
 
@@ -564,6 +665,13 @@ public final class PacketMux {
                 if (buf == null || buf.length < s.mtu + BUFFER_HEADROOM) {
                     buf = new byte[s.mtu + BUFFER_HEADROOM];
                 }
+                closeQuietly(srcDup);
+                closeQuietly(dstDup);
+                srcDup = null;
+                dstDup = null;
+                srcRaw = -1;
+                dstRaw = -1;
+                deadSource = false;
                 CountDownLatch ack = quiesceLatch;
                 if (ack != null) {
                     ack.countDown();
@@ -573,7 +681,7 @@ public final class PacketMux {
             FileDescriptor src = dir == Direction.EGRESS ? s.tun : s.engine;
             FileDescriptor dst = dir == Direction.EGRESS ? s.engine : s.tun;
 
-            if (src == null) {
+            if (src == null || deadSource) {
                 // Nothing to read from in this epoch. Park on the wakeup pipe only.
                 pfds = new StructPollfd[]{wakePfd};
                 int ready = pollInterruptibly(pfds, 200);
@@ -597,41 +705,97 @@ public final class PacketMux {
                 drainWakeup(wakeupRead);
                 continue; // re-read the snapshot before touching any descriptor
             }
+            // A hung-up source still delivers what is already buffered, so POLLIN wins over
+            // POLLHUP. Only once it has nothing left does the descriptor become dead.
             if ((srcPfd.revents & POLLIN) == 0) {
+                if ((srcPfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
+                    // poll() reports these immediately and forever, so re-polling is a hot loop.
+                    // The pump outlives the engine, so park until the epoch brings a new descriptor
+                    // rather than exiting -- a dead pump can never acknowledge a quiesce.
+                    deadSource = true;
+                }
                 continue;
             }
 
-            int n;
-            try {
-                n = Os.read(src, buf, 0, buf.length);
-            } catch (ErrnoException e) {
-                if (e.errno == EINTR || e.errno == EAGAIN) {
+            // Nothing inspects these packets, so the burst runs in native. Egress keeps the Java
+            // path whenever a DNS stage is installed.
+            if (dst != null && s.state == State.FORWARD
+                    && (dir == Direction.INGRESS || dnsStage == null)) {
+                if (srcRaw < 0) {
+                    try {
+                        srcDup = ParcelFileDescriptor.dup(src);
+                        dstDup = ParcelFileDescriptor.dup(dst);
+                        srcRaw = srcDup.getFd();
+                        dstRaw = dstDup.getFd();
+                    } catch (IOException | RuntimeException e) {
+                        closeQuietly(srcDup);
+                        closeQuietly(dstDup);
+                        srcDup = null;
+                        dstDup = null;
+                        srcRaw = -1;
+                        log.warn("native drain unavailable, using the Java path: " + e.getMessage());
+                    }
+                }
+                if (srcRaw >= 0) {
+                    int moved = nativeDrain(srcRaw, dstRaw, buf.length, DRAIN_BUDGET);
+                    if (moved > 0) {
+                        if (dir == Direction.EGRESS) {
+                            forwardedEgress.addAndGet(moved);
+                        } else {
+                            forwardedIngress.addAndGet(moved);
+                        }
+                    }
                     continue;
                 }
-                if (e.errno == EBADF) {
-                    // The descriptor moved under us; the snapshot is authoritative.
-                    continue;
+            }
+
+            // Drain to EAGAIN rather than polling per packet, bounded so a busy interface cannot
+            // keep a pump from an epoch change.
+            for (int drained = 0; drained < DRAIN_BUDGET; drained++) {
+                int n;
+                try {
+                    n = Os.read(src, buf, 0, buf.length);
+                } catch (ErrnoException e) {
+                    if (e.errno == EAGAIN) {
+                        break; // nothing left queued; back to the poll
+                    }
+                    if (e.errno == EINTR) {
+                        continue;
+                    }
+                    if (e.errno == EBADF) {
+                        // The descriptor moved under us; the snapshot is authoritative.
+                        break;
+                    }
+                    if (e.errno == ECONNRESET || e.errno == EPIPE) {
+                        // The normal shape of an engine going away during a handover, not a fault:
+                        // it closes the descriptor it owns and we find out by reading.
+                        Thread.yield();
+                        break;
+                    }
+                    throw e;
                 }
-                if (e.errno == ECONNRESET || e.errno == EPIPE) {
-                    // The normal shape of an engine going away during a handover, not a fault: it
-                    // closes the descriptor it owns and we find out by reading. Re-read and carry on.
+                if (n <= 0) {
+                    // EOF. Yield rather than hot-spinning on a core.
                     Thread.yield();
-                    continue;
+                    break;
                 }
-                throw e;
-            }
-            if (n <= 0) {
-                // EOF. Yield rather than hot-spinning on a core.
-                Thread.yield();
-                continue;
-            }
 
-            if (dir == Direction.EGRESS) {
-                handleEgress(s, dst, buf, n);
-            } else {
-                writeTo(dst, buf, n);
-                forwardedIngress.incrementAndGet();
+                if (dir == Direction.EGRESS) {
+                    handleEgress(s, dst, buf, n);
+                } else {
+                    writeTo(dst, buf, n);
+                    forwardedIngress.incrementAndGet();
+                }
+
+                // Swap pending: re-read the snapshot.
+                if (snapshot.get().epoch != localEpoch) {
+                    break;
+                }
             }
+        }
+        } finally {
+            closeQuietly(srcDup);
+            closeQuietly(dstDup);
         }
     }
 

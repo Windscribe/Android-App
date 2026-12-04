@@ -82,6 +82,14 @@ class TunnelManager(
     @Synchronized
     fun traffic(): PacketMux.Traffic? = mux?.traffic()
 
+    /**
+     * True while the engine holds the TUN directly, so no packet passes through this process and
+     * [traffic] can no longer see plaintext. Callers that watch those counters must substitute the
+     * engine's own -- see [PacketMux.Traffic.fromEngineCounters].
+     */
+    @Synchronized
+    fun isBypassed(): Boolean = mux?.isBypassed() ?: false
+
     @Synchronized
     fun attachHost(host: VpnHost) {
         this.host = host
@@ -110,6 +118,9 @@ class TunnelManager(
             sessionMux = mux
             activeEngine = null
             mux = null
+            // Before closeTun(): the pumps stop on teardownExecutor, which may not run for a
+            // while, and until it does they would poll a descriptor this closes.
+            sessionMux?.releaseDescriptors()
             closeTun()
             dnsStageState = null
             host.setTunReplacementListener(null)
@@ -149,11 +160,16 @@ class TunnelManager(
             // Stop first so the engine releases its own descriptor, then detach. The TUN is untouched.
             stopEngineQuietly(StopReason.Requested)
 
-            val engineFd = activeMux.attachEngine()
+            // The mux costs a thread handoff per packet and is only needed to inspect them.
+            val direct = dnsStageState?.port == null && engine.supportsDirectTun()
+            val engineFd = if (direct) activeMux.attachEngineDirect() else activeMux.attachEngine()
             activeEngine = engine
             try {
                 engine.start(profile, currentHost, engineFd)
-                logger.info("engine '${engine.id}' started on the existing TUN")
+                logger.info(
+                    "engine '${engine.id}' started on the existing TUN" +
+                        if (direct) " (direct; mux out of the packet path)" else " (through the mux)",
+                )
             } catch (e: Exception) {
                 activeEngine = null
                 // The engine never took ownership, so the mux side must be released here.
@@ -243,6 +259,7 @@ class TunnelManager(
             revokedHost = host
             activeEngine = null
             mux = null
+            sessionMux?.releaseDescriptors()
             closeTun()
         }
         teardownExecutor.execute {

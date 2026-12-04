@@ -717,4 +717,22 @@ Untuk keamanan maksimal, hindari menggunakan perangkat ini di jaringan yang tida
     <string name="qr_generation_failed">Gagal membuat kode QR</string>
     <string name="subscription_payment_issue">Masalah pembayaran langganan</string>
     <string name="subscription_payment_issue_description">Pembayaran langganan Anda perlu diperiksa. Buka Google Play untuk meninjau metode pembayaran Anda.</string>
+    <string name="hydra_profile">Profil hydra</string>
+    <string name="hydra_profile_explainer">Sambungkan ke Windscribe melalui server hydra pribadi. Berlaku untuk WireGuard.</string>
+    <string name="hydra_profile_remove">Hapus</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (tidak ada di daftar server)</string>
+    <string name="hydra_profile_all_locations">Semua lokasi</string>
+    <string name="hydra_profile_select_location">Pilih lokasi ini untuk tersambung melalui server hydra Anda.</string>
+    <string name="hydra_profile_select_one_of_locations">Pilih salah satu lokasi ini untuk tersambung melalui server hydra Anda.</string>
+    <string name="hydra_profile_import_failed">Tidak dapat mengimpor profil hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Tidak dapat menjangkau server hydra Anda</string>
+    <string name="hydra_unreachable_message">Windscribe tidak dapat tersambung melalui server hydra di %1$s. Pastikan server berjalan (hydra doctor), atau hapus profil hydra di Preferensi → Sambungan untuk tersambung tanpanya.</string>
+    <string name="hydra_needs_wireguard_title">hydra memerlukan WireGuard</string>
+    <string name="hydra_profile_not_in_use">Profil hydra yang diimpor tidak digunakan. Versi aplikasi ini tidak dapat membacanya. Hapus lalu impor lagi.</string>
+    <string name="hydra_needs_wireguard_message">%1$s diatur untuk tersambung melalui server hydra Anda, yang hanya berfungsi dengan WireGuard. Pilih WireGuard atau Otomatis, atau hapus profil hydra di Preferensi → Sambungan.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d lokasi lainnya</item>
+        <item quantity="other">+%d lokasi lainnya</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (tidak ada di IP statis Anda)</string>
 </resources>

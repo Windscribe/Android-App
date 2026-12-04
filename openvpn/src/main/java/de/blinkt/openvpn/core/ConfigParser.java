@@ -68,6 +68,8 @@ public class ConfigParser {
             "pause-exit",
             "preresolve",
             "plugin",
+            "providers",
+            "pkcs11-providers",
             "machine-readable-output",
             "persist-key",
             "push",

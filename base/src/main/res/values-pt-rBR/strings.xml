@@ -717,4 +717,22 @@ Para máxima segurança, evite usar este dispositivo em redes não confiáveis o
     <string name="qr_generation_failed">Não foi possível gerar o código QR</string>
     <string name="subscription_payment_issue">Problema no pagamento da assinatura</string>
     <string name="subscription_payment_issue_description">O pagamento da sua assinatura precisa de atenção. Abra o Google Play para revisar sua forma de pagamento.</string>
+    <string name="hydra_profile">Perfil hydra</string>
+    <string name="hydra_profile_explainer">Conecte-se ao Windscribe por meio de um servidor hydra privado. Aplica-se ao WireGuard.</string>
+    <string name="hydra_profile_remove">Remover</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (não está na lista de servidores)</string>
+    <string name="hydra_profile_all_locations">Todos os locais</string>
+    <string name="hydra_profile_select_location">Selecione este local para se conectar pelo seu servidor hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Selecione um destes locais para se conectar pelo seu servidor hydra.</string>
+    <string name="hydra_profile_import_failed">Não foi possível importar o perfil hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Não foi possível acessar seu servidor hydra</string>
+    <string name="hydra_unreachable_message">O Windscribe não conseguiu se conectar pelo servidor hydra em %1$s. Verifique se ele está em execução (hydra doctor) ou remova o perfil hydra em Preferências → Conexão para se conectar sem ele.</string>
+    <string name="hydra_needs_wireguard_title">O hydra precisa do WireGuard</string>
+    <string name="hydra_profile_not_in_use">O perfil hydra importado não está em uso. Esta versão do app não consegue lê-lo. Remova-o e importe-o novamente.</string>
+    <string name="hydra_needs_wireguard_message">%1$s está configurado para se conectar pelo seu servidor hydra, que funciona apenas com WireGuard. Escolha WireGuard ou Automático, ou remova o perfil hydra em Preferências → Conexão.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d local</item>
+        <item quantity="other">+%d locais</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (não está entre seus IPs estáticos)</string>
 </resources>

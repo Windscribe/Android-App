@@ -8,7 +8,7 @@ import com.windscribe.vpn.BuildConfig
 object NetworkKeyConstants {
     const val URL_FORGOT_PASSWORD = "/forgotpassword"
     const val URL_HELP_ME = "/support"
-    const val URL_MY_ACCOUNT = "/myaccount?temp_session="
+    const val URL_MY_ACCOUNT = "/myaccount/account?temp_session="
     const val URL_ADD_STATIC_IP = "/staticips"
     const val NETWORK_REQUEST_CONNECTION_TIMEOUT: Long = 5
     const val SERVER_STATUS_TEMPORARILY_UNAVAILABLE = 2

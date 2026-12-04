@@ -13,8 +13,10 @@ Read §1 and §2 first. Everything after that is detail on one of the pieces the
 attach to it and detach from it.**
 
 `WindscribeVpnService` is the only `android.net.VpnService` in the app. WireGuard, OpenVPN and IKEv2
-are `VpnEngine` implementations behind `PacketMux`. Switching protocol detaches one engine and
-attaches another; the interface itself never closes.
+are `VpnEngine` implementations behind `PacketMux`, except that an engine which declares
+`supportsDirectTun()` and needs no DNS interception is handed the TUN itself — see
+[Packet path](PACKET_PATH.md). Switching protocol detaches one engine and attaches another; the
+interface itself never closes.
 
 Because the interface outlives any single connection attempt, it can be **held** — kept established
 with no engine behind it. A held interface still captures every packet it is configured to capture and
@@ -62,7 +64,7 @@ flowchart TB
 | `WindscribeVpnService` | `:base` | The only `VpnService`. Owns the TUN, the foreground notification, and the service lifecycle. |
 | `VpnServiceGate` | `:base` | Holds the running service so callers can `await()` one. Starting a service is asynchronous; only the service can call `establish()`. |
 | `TunnelManager` | `:common` | Attaches and detaches engines, decides when the interface is built, replaced, held or released. |
-| `PacketMux` | `:common` | Moves packets between the TUN fd and the attached engine's fd. `RUNNING` or `DROP`. |
+| `PacketMux` | `:common` | Moves packets between the TUN fd and the attached engine's fd, unless the engine took the TUN directly. `RUNNING` or `DROP`. |
 | `VpnEngine` | `:common` | One protocol. `start(profile, fd)` / `stop()`. |
 | `WindVpnController` | `:base` | Orchestration: what to connect to, in what order, and when to give up. |
 | `AutoConnectionManager` | `:base` | The failover walk across protocols. |
@@ -224,6 +226,7 @@ lockdown, where dropping the interface would blackhole the device.
 | `NoNetwork` | `NoNetwork` |
 | `AwaitingSession` | `AwaitingSession` |
 | `ConnectFailed` | `Failed(blocking = shouldBlockOutsideVpn(...))` |
+| `ConnectRefused` | `Failed(blocking = false)` |
 | `UserDisconnect`, `SystemDisconnect` | `Off` if nothing to watch, else `Watching(reason)` |
 
 An account that cannot connect overrides the table for every end the user did not ask for:
@@ -327,9 +330,9 @@ flowchart TB
   R --> RD
 ```
 
-`shouldBlockOutsideVpn(input, end)` is `!userAskedUsToStop && blockingApplies(input)`, where the user
-asking covers exactly `UserDisconnect`, `UserPause` and `UserTurnOff`. Every other ending — including
-`ConnectFailed` and `AwaitingSession` — blocks if `blockingApplies`.
+`shouldBlockOutsideVpn(input, end)` never blocks for `UserDisconnect`, `UserPause` and `UserTurnOff`,
+where the user asked us to stop, nor for `ConnectRefused`, where the fix is a setting. Every other
+ending — including `ConnectFailed` and `AwaitingSession` — blocks if `blockingApplies`.
 
 An account that can no longer connect is deliberately not an exception. Auto-Connect is a kill switch,
 and expiry is not a reason to put held traffic on the wire; `AccountBlocked` names the way out instead,
@@ -412,6 +415,10 @@ whether the account lapsed, the node died or the network moved.
 `TunnelManager.traffic()` exposes a reading, and the monitor samples every 5 s. DNS the stage answered
 locally is counted in neither direction, and wg keepalives never reach the TUN at all.
 
+While an engine holds the TUN directly the mux sees no plaintext, so `WireguardBackend` substitutes
+wg-go's own counters. Those include keepalives, so an idle tunnel reads as carrying rather than
+silent — it cannot produce a false `BrokenTunnel`.
+
 The measurement is a **silence streak** — time since the last packet that came back, carrying the
 egress spent since. Egress is context, never a condition: a break decays to nothing within two
 minutes. `Offline`, `Held` and `Warmup` end a streak; none is the tunnel's doing.
@@ -437,6 +444,33 @@ means it fired on a tunnel that recovered by itself. Those two are the only line
 that stays up says nothing.
 
 It runs for WireGuard only, and not for a user-supplied config, which answers to someone else.
+
+### A hydra-fronted datacenter or static IP
+
+An imported hydra profile (Preferences → Connection) lists fronts: a private UDP entry
+(`entry_ip:entry_port`) and the datacenter behind it, named by its id and, optionally, its WireGuard
+hostname. A front applies to a server list location when its `datacenter_id` equals the location's
+`Datacenter.id` (`HydraRoute.decide`). The hostname is what hydra resolves; the app matches on the
+datacenter id, which DNS changes don't move, and only logs the hostname, or the id when the front has
+none. The node is picked as usual; WireGuard then dials the entry instead of the node, and hydra
+forwards to one of the datacenter's servers.
+
+A version 3 profile can also list static IP entries: an entry and the WireGuard server of one of the
+user's static IPs (`server`). One applies to a static IP when `server` equals the address the app dials
+for it over WireGuard (`StaticRegion.wireGuardServer`: the node's `ip3`, which is also its `wg_ip`;
+`HydraRoute.decideForStaticIp`). WireGuard then dials the entry with the static IP's own key and
+parameters, and hydra forwards to that server.
+
+A fronted datacenter or mapped static IP is reached that way or not at all. Auto and network-rule
+protocols become WireGuard; a non-WireGuard protocol the user picked is refused ("Hydra needs
+WireGuard"). The node retry stays on the entry, the protocol walk does not run, `shouldSwitchProtocol`
+stays off, and a final failure says "Can't reach your hydra server". Custom configs ignore the profile.
+
+A refusal is decided before a connect starts — `WindVpnController.refusedByHydra`, which
+`AutoConnectionManager` asks ahead of every attempt the user's own protocol drives — or the handover
+teardown takes the live session first. The profile build decides again, since `setLocationToConnect`
+can move the location, and ends that session as `ConnectRefused`, which does not block. A connect that
+did go through the front and failed is an ordinary `ConnectFailed` and blocks as any other would.
 
 ### Failing over needs a foreground Activity
 
@@ -550,6 +584,7 @@ Two lifecycle hazards the code guards explicitly:
 | Service | `base/.../backend/tunnel/WindscribeVpnService.kt` — the only `android.net.VpnService`. Plus `VpnServiceGate.kt`, `AutoConnectWatcher.kt` |
 | Orchestration | `base/.../backend/utils/WindVpnController.kt`, `backend/VpnBackendHolder.kt`, `backend/VpnBackend.kt` |
 | Failover | `base/.../autoconnection/AutoConnectionManager.kt` |
+| hydra | `base/.../hydra/{HydraProfile.kt, HydraRoute.kt}`, `repository/HydraProfileRepository.kt` |
 | Tunnel health | `base/.../backend/wireguard/TunnelTrafficMonitor.kt`, `common/.../tunnel/PacketMux.java` |
 | Engines | `base/.../backend/{wireguard,openvpn,ikev2}/` |
 | Engine parents | `wgtunnel/.../GoBackend.java`, `openvpn/.../core/OpenVPNService.java`, `strongswan/.../logic/CharonVpnService.java` |

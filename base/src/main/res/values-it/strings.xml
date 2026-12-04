@@ -717,4 +717,22 @@ Per la massima sicurezza, evita di utilizzare questo dispositivo su reti non aff
     <string name="qr_generation_failed">Impossibile generare il codice QR</string>
     <string name="subscription_payment_issue">Problema con il pagamento dell’abbonamento</string>
     <string name="subscription_payment_issue_description">Il pagamento del tuo abbonamento richiede attenzione. Apri Google Play per verificare il tuo metodo di pagamento.</string>
+    <string name="hydra_profile">Profilo hydra</string>
+    <string name="hydra_profile_explainer">Connettiti a Windscribe tramite un server hydra privato. Si applica a WireGuard.</string>
+    <string name="hydra_profile_remove">Rimuovi</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (non presente nell\'elenco dei server)</string>
+    <string name="hydra_profile_all_locations">Tutti i luoghi</string>
+    <string name="hydra_profile_select_location">Seleziona questo luogo per connetterti tramite il tuo server hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Seleziona uno di questi luoghi per connetterti tramite il tuo server hydra.</string>
+    <string name="hydra_profile_import_failed">Impossibile importare il profilo hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Impossibile raggiungere il tuo server hydra</string>
+    <string name="hydra_unreachable_message">Windscribe non è riuscito a connettersi tramite il server hydra su %1$s. Verifica che sia in esecuzione (hydra doctor) oppure rimuovi il profilo hydra in Preferenze → Connessione per connetterti senza.</string>
+    <string name="hydra_needs_wireguard_title">hydra richiede WireGuard</string>
+    <string name="hydra_profile_not_in_use">Il profilo hydra importato non è in uso. Questa versione dell\'app non riesce a leggerlo. Rimuovilo e importalo di nuovo.</string>
+    <string name="hydra_needs_wireguard_message">%1$s è impostato per connettersi tramite il tuo server hydra, che funziona solo con WireGuard. Scegli WireGuard o Automatico, oppure rimuovi il profilo hydra in Preferenze → Connessione.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d altro luogo</item>
+        <item quantity="other">+%d altri luoghi</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (non presente tra i tuoi IP statici)</string>
 </resources>

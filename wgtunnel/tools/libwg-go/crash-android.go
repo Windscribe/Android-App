@@ -32,16 +32,16 @@ func logCrash(format string, args ...interface{}) {
 	}.Printf(format, args...)
 }
 
-// wgSetCrashOutput routes the Go runtime's fatal error line into the process
-// abort message, where debuggerd puts it in the tombstone and the Play Console
-// displays it. By default it goes only to logcat, which a crash report cannot
-// reach, so every fatal error in this library arrives as the same single frame in
-// runtime.raise with no way to tell them apart.
+// wgSetCrashOutput routes the Go runtime's crash report into the process abort
+// message, where debuggerd puts it in the tombstone. By default it goes only to
+// logcat, which a crash report cannot reach, so every fatal error in this library
+// arrives in the Play Console as the same single frame in runtime.raise with no
+// way to tell them apart.
 //
-// Only the "panic:" / "fatal error:" line gets here. gwrite reaches logcat via
-// write_err_android.go's writeErr, which never calls writeErrData and so never
-// reaches this pipe; the header arrives through writeErrStr. That line is what
-// identifies the crash - the goroutine stack stays in logcat.
+// The whole report arrives here: write_err_android.go's writeErr mirrors
+// everything it logs into writeErrData, which copies to the crash fd. Play
+// vitals keeps only the abort message's first line, so crash.c prepends a
+// summary line naming the report header and the crashing frame.
 //
 // Returns 0 on success or if already installed, -1 otherwise.
 //

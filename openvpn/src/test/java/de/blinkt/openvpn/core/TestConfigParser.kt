@@ -66,6 +66,23 @@ class TestConfigParser {
 
     @Test
     @Throws(IOException::class, ConfigParser.ConfigParseError::class)
+    fun providerDirectivesAreDropped() {
+        val malicious =
+            "providers \"/data/app/attacker/lib/x86_64/libownedprovider.so\"\n" +
+                "pkcs11-providers /data/app/attacker/lib/x86_64/libpkcs.so\n"
+
+        val cp = ConfigParser()
+        cp.parseConfig(StringReader(miniconfig + malicious + fakeCerts))
+        val vp = cp.convertProfile()
+
+        val outConfig = vp.getConfigFile(ApplicationProvider.getApplicationContext(), false)
+        Assert.assertFalse(outConfig.contains("libownedprovider.so"))
+        Assert.assertFalse(outConfig.contains("pkcs11-providers"))
+        Assert.assertFalse(outConfig.contains("\nproviders "))
+    }
+
+    @Test
+    @Throws(IOException::class, ConfigParser.ConfigParseError::class)
     fun cleanReImport() {
         var cp = ConfigParser()
         cp.parseConfig(StringReader(miniconfig + fakeCerts))

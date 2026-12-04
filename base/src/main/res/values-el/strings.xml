@@ -715,4 +715,22 @@
     <string name="qr_generation_failed">Αποτυχία δημιουργίας κωδικού QR</string>
     <string name="subscription_payment_issue">Πρόβλημα με την πληρωμή της συνδρομής</string>
     <string name="subscription_payment_issue_description">Η πληρωμή της συνδρομής σας χρειάζεται προσοχή. Ανοίξτε το Google Play για να ελέγξετε τον τρόπο πληρωμής σας.</string>
+    <string name="hydra_profile">Προφίλ hydra</string>
+    <string name="hydra_profile_explainer">Σύνδεση στο Windscribe μέσω ιδιωτικού διακομιστή hydra. Ισχύει για WireGuard.</string>
+    <string name="hydra_profile_remove">Αφαίρεση</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (δεν υπάρχει στη λίστα διακομιστών)</string>
+    <string name="hydra_profile_all_locations">Όλες οι τοποθεσίες</string>
+    <string name="hydra_profile_select_location">Επιλέξτε αυτή την τοποθεσία για σύνδεση μέσω του διακομιστή hydra σας.</string>
+    <string name="hydra_profile_select_one_of_locations">Επιλέξτε μία από αυτές τις τοποθεσίες για σύνδεση μέσω του διακομιστή hydra σας.</string>
+    <string name="hydra_profile_import_failed">Δεν ήταν δυνατή η εισαγωγή του προφίλ hydra: %1$s</string>
+    <string name="hydra_unreachable_title">Δεν είναι δυνατή η πρόσβαση στον διακομιστή hydra σας</string>
+    <string name="hydra_unreachable_message">Το Windscribe δεν μπόρεσε να συνδεθεί μέσω του διακομιστή hydra στο %1$s. Ελέγξτε ότι λειτουργεί (hydra doctor) ή αφαιρέστε το προφίλ hydra στις Ρυθμίσεις → Σύνδεση για να συνδεθείτε χωρίς αυτό.</string>
+    <string name="hydra_needs_wireguard_title">Το hydra απαιτεί WireGuard</string>
+    <string name="hydra_profile_not_in_use">Το εισαγόμενο προφίλ hydra δεν χρησιμοποιείται. Αυτή η έκδοση της εφαρμογής δεν μπορεί να το διαβάσει. Αφαιρέστε το και εισαγάγετέ το ξανά.</string>
+    <string name="hydra_needs_wireguard_message">Το %1$s έχει ρυθμιστεί να συνδέεται μέσω του διακομιστή hydra σας, ο οποίος λειτουργεί μόνο με WireGuard. Επιλέξτε WireGuard ή Αυτόματο ή αφαιρέστε το προφίλ hydra στις Ρυθμίσεις → Σύνδεση.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d ακόμη τοποθεσία</item>
+        <item quantity="other">+%d ακόμη τοποθεσίες</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (δεν υπάρχει στις στατικές IP σας)</string>
 </resources>

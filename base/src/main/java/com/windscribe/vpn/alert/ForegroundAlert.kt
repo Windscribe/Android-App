@@ -82,9 +82,12 @@ fun showAlertDialog(
     }
 }
 
-fun showErrorDialog(message: String) {
+fun showErrorDialog(
+    message: String,
+    title: String = appContext.localized.getString(R.string.error),
+) {
     safeDialog {
-        val builder = createDialogBuilder(it, message)
+        val builder = createDialogBuilder(it, message, title)
         val listener = { dialog: DialogInterface, _: Int ->
             dialog.dismiss()
         }

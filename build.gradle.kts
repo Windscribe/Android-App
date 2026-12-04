@@ -5,8 +5,8 @@ extra["appMinSdk"] = 24
 extra["appTargetSdk"] = 36
 extra["appCompiledSdk"] = 36
 extra["appBuildTool"] = "36.0.0"
-extra["appVersionCode"] = 2412
-extra["appVersionName"] = "4.4"
+extra["appVersionCode"] = 2418
+extra["appVersionName"] = "4.5"
 extra["java"] = "17"
 
 buildscript {

@@ -717,4 +717,22 @@ Pour une sécurité maximale, évitez d\'utiliser cet appareil sur des réseaux 
     <string name="qr_generation_failed">Échec de la génération du code QR</string>
     <string name="subscription_payment_issue">Problème de paiement de l’abonnement</string>
     <string name="subscription_payment_issue_description">Le paiement de votre abonnement nécessite votre attention. Ouvrez Google Play pour vérifier votre moyen de paiement.</string>
+    <string name="hydra_profile">Profil hydra</string>
+    <string name="hydra_profile_explainer">Connectez-vous à Windscribe via un serveur hydra privé. S\'applique à WireGuard.</string>
+    <string name="hydra_profile_remove">Supprimer</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (absent de la liste des serveurs)</string>
+    <string name="hydra_profile_all_locations">Tous les lieux</string>
+    <string name="hydra_profile_select_location">Sélectionnez ce lieu pour vous connecter via votre serveur hydra.</string>
+    <string name="hydra_profile_select_one_of_locations">Sélectionnez l\'un de ces lieux pour vous connecter via votre serveur hydra.</string>
+    <string name="hydra_profile_import_failed">Impossible d\'importer le profil hydra : %1$s</string>
+    <string name="hydra_unreachable_title">Impossible de joindre votre serveur hydra</string>
+    <string name="hydra_unreachable_message">Windscribe n\'a pas pu se connecter via le serveur hydra à %1$s. Vérifiez qu\'il est en cours d\'exécution (hydra doctor), ou supprimez le profil hydra dans Préférences → Connexion pour vous connecter sans lui.</string>
+    <string name="hydra_needs_wireguard_title">hydra nécessite WireGuard</string>
+    <string name="hydra_profile_not_in_use">Le profil hydra importé n\'est pas utilisé. Cette version de l\'app ne peut pas le lire. Supprimez-le et importez-le à nouveau.</string>
+    <string name="hydra_needs_wireguard_message">%1$s est configuré pour se connecter via votre serveur hydra, qui fonctionne uniquement avec WireGuard. Choisissez WireGuard ou Auto, ou supprimez le profil hydra dans Préférences → Connexion.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d autre lieu</item>
+        <item quantity="other">+%d autres lieux</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (absent de vos IP statiques)</string>
 </resources>

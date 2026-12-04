@@ -713,4 +713,22 @@
     <string name="qr_generation_failed">ایجاد کد QR ناموفق بود</string>
     <string name="subscription_payment_issue">مشکل در پرداخت اشتراک</string>
     <string name="subscription_payment_issue_description">پرداخت اشتراک شما نیاز به بررسی دارد. برای بررسی روش پرداخت، Google Play را باز کنید.</string>
+    <string name="hydra_profile">پروفایل hydra</string>
+    <string name="hydra_profile_explainer">از طریق یک سرور خصوصی hydra به Windscribe متصل شوید. برای WireGuard اعمال می‌شود.</string>
+    <string name="hydra_profile_remove">حذف</string>
+    <string name="hydra_profile_front_not_in_server_list">%1$s (در فهرست سرورها نیست)</string>
+    <string name="hydra_profile_all_locations">همه مکان‌ها</string>
+    <string name="hydra_profile_select_location">برای اتصال از طریق سرور hydra خود، این مکان را انتخاب کنید.</string>
+    <string name="hydra_profile_select_one_of_locations">برای اتصال از طریق سرور hydra خود، یکی از این مکان‌ها را انتخاب کنید.</string>
+    <string name="hydra_profile_import_failed">وارد کردن پروفایل hydra ممکن نشد: %1$s</string>
+    <string name="hydra_unreachable_title">دسترسی به سرور hydra شما ممکن نیست</string>
+    <string name="hydra_unreachable_message">Windscribe نتوانست از طریق سرور hydra در %1$s متصل شود. بررسی کنید که در حال اجرا باشد (hydra doctor)، یا برای اتصال بدون آن، پروفایل hydra را در تنظیمات → اتصال حذف کنید.</string>
+    <string name="hydra_needs_wireguard_title">hydra به WireGuard نیاز دارد</string>
+    <string name="hydra_profile_not_in_use">پروفایل hydra واردشده استفاده نمی‌شود. این نسخه از برنامه نمی‌تواند آن را بخواند. آن را حذف کنید و دوباره وارد کنید.</string>
+    <string name="hydra_needs_wireguard_message">%1$s برای اتصال از طریق سرور hydra شما تنظیم شده است که فقط با WireGuard کار می‌کند. WireGuard یا خودکار را انتخاب کنید، یا پروفایل hydra را در تنظیمات → اتصال حذف کنید.</string>
+    <plurals name="hydra_profile_more_locations">
+        <item quantity="one">+%d مکان دیگر</item>
+        <item quantity="other">+%d مکان دیگر</item>
+    </plurals>
+    <string name="hydra_profile_static_ip_not_in_static_ips">%1$s (در میان IPهای ثابت شما نیست)</string>
 </resources>

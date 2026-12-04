@@ -2,6 +2,7 @@
 .gradle
 /local.properties
 /config/cicd-config.properties
+/config/sign.properties
 .DS_Store
 /build
 /captures

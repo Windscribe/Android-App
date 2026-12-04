@@ -45,6 +45,7 @@ object DataStoreKeys {
     val USER_LANGUAGE = stringPreferencesKey(PreferencesKeyConstants.USER_LANGUAGE)
     val NOTIFICATION_STAT = booleanPreferencesKey(PreferencesKeyConstants.NOTIFICATION_STAT)
     val HAPTIC_FEEDBACK = booleanPreferencesKey(PreferencesKeyConstants.HAPTIC_FEEDBACK)
+    val REQUIRE_UNLOCK_FOR_QUICK_ACTIONS = booleanPreferencesKey(PreferencesKeyConstants.REQUIRE_UNLOCK_FOR_QUICK_ACTIONS)
     val SHOW_LATENCY_IN_MS = booleanPreferencesKey(PreferencesKeyConstants.SHOW_LATENCY_IN_MS)
 
     // VPN Features
@@ -165,6 +166,7 @@ object DataStoreKeys {
     // Advanced Parameters
     val ADVANCE_PARAM_TEXT = stringPreferencesKey(PreferencesKeyConstants.ADVANCE_PARAM_TEXT)
     val WS_NET_SETTINGS = stringPreferencesKey(PreferencesKeyConstants.WS_NET_SETTINGS)
+    val HYDRA_PROFILE = stringPreferencesKey(PreferencesKeyConstants.HYDRA_PROFILE)
     val AUTO_CONNECT = booleanPreferencesKey(PreferencesKeyConstants.AUTO_CONNECT)
     val SUGGESTED_PROTOCOL = stringPreferencesKey(PreferencesKeyConstants.SUGGESTED_PROTOCOL)
     val SUGGESTED_PORT = stringPreferencesKey(PreferencesKeyConstants.SUGGESTED_PORT)

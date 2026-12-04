@@ -34,6 +34,8 @@ import com.windscribe.vpn.commonutils.WindUtilities.ConfigType.WIRE_GUARD
 import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_INVALID_DNS_ADDRESS
 import com.windscribe.vpn.constants.NetworkErrorCodes.ERROR_VALID_CONFIG_NOT_FOUND
 import com.windscribe.vpn.exceptions.InvalidVPNConfigException
+import com.windscribe.vpn.hydra.HydraEntry
+import com.windscribe.vpn.hydra.wireGuardPeerEndpoint
 import com.windscribe.vpn.model.OpenVPNConnectionInfo
 import com.windscribe.vpn.repository.CallResult
 import com.windscribe.vpn.repository.UnblockWgParamsRepository
@@ -576,8 +578,9 @@ class VPNProfileCreator
         }
 
         /**
-         * A wg-quick rendering with the key-bearing lines dropped. The debug log is uploadable and
-         * shareable, so nothing that reaches it may contain PrivateKey/PreSharedKey/PublicKey.
+         * A wg-quick rendering with the key-bearing lines dropped and the peer's address hidden. The
+         * debug log is uploadable and shareable, so nothing that reaches it may contain
+         * PrivateKey/PreSharedKey/PublicKey, nor the address a hydra front answers on.
          */
         private fun String.withoutWgSecrets(): String =
             lineSequence()
@@ -586,12 +589,21 @@ class VPNProfileCreator
                     line.startsWith("PrivateKey") ||
                         line.startsWith("PreSharedKey") ||
                         line.startsWith("PublicKey")
-                }.joinToString(" ") { it.trim() }
+                }.joinToString(" ") {
+                    val line = it.trim()
+                    if (line.startsWith("Endpoint")) line.withoutEndpointHost() else line
+                }
 
+        /**
+         * @param hydraEntry the hydra entry for this node: the front for its datacenter, or the static IP
+         * entry for its server. Its address replaces the peer endpoint; the key, Amnezia params and
+         * `WgConfigs/init` stay the node's own.
+         */
         suspend fun createVpnProfileFromWireGuardProfile(
             lastSelectedLocation: LastSelectedLocation,
             vpnParameters: VPNParameters,
             config: ProtocolInformation,
+            hydraEntry: HydraEntry? = null,
         ): String {
             val builder = Config.Builder()
             when (
@@ -606,11 +618,13 @@ class VPNProfileCreator
                 is CallResult.Success<WgRemoteParams> -> {
                     val anInterface = createWireGuardInterface(remoteParamsResponse.data)
                     builder.setInterface(anInterface)
+                    if (hydraEntry != null) {
+                        logger.info("Selected hydra entry ${hydraEntry.redactedEntryEndpoint} for ${hydraEntry.target}")
+                    }
                     val peer =
                         createWireGuardPeer(
                             remoteParamsResponse.data,
-                            vpnParameters.stealthIp,
-                            config.port,
+                            wireGuardPeerEndpoint(hydraEntry, vpnParameters.stealthIp, config.port),
                         )
                     builder.addPeer(peer)
 
@@ -728,7 +742,6 @@ class VPNProfileCreator
         private fun createWireGuardPeer(
             wgRemoteParams: WgRemoteParams,
             endpoint: String,
-            port: String,
         ): Peer {
             val builder = Peer.Builder()
             builder.parsePublicKey(wgRemoteParams.serverPublicKey)
@@ -741,11 +754,7 @@ class VPNProfileCreator
             builder.parseAllowedIPs(
                 if (lanByPass) modifiedAllowedIps else wgRemoteParams.allowedIPs,
             )
-            val sb =
-                endpoint +
-                    ":" +
-                    port
-            builder.parseEndpoint(sb)
+            builder.parseEndpoint(endpoint)
             builder.setPersistentKeepalive(25)
             builder.parsePreSharedKey(wgRemoteParams.preSharedKey)
             return builder.build()
@@ -1076,3 +1085,16 @@ class VPNProfileCreator
             saveProfile(vpnProfile)
         }
     }
+
+/**
+ * An `Endpoint` line with the host's last octet hidden, as [HydraFront.redactedEntryEndpoint] hides
+ * it wherever the entry is named. Anything that is not a dotted quad loses its host entirely: the
+ * point is what the address identifies, not its shape.
+ */
+internal fun String.withoutEndpointHost(): String {
+    val value = substringAfter('=').trim()
+    val port = value.substringAfterLast(':', "")
+    val host = value.removeSuffix(":$port")
+    val redacted = if (host.count { it == '.' } == 3) "${host.substringBeforeLast('.')}.***" else "***"
+    return if (port.isEmpty()) "Endpoint = $redacted" else "Endpoint = $redacted:$port"
+}
